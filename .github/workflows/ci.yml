@@ -29,6 +29,16 @@ jobs:
           echo "ADMOB_APP_ID=test" >> local.properties
           echo "ADMOB_PROD_REWARDED_ID=test" >> local.properties
 
+      - name: Create google-services.json
+        env:
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON_B64" ]; then
+            echo "::error::Falta el secret GOOGLE_SERVICES_JSON_B64 en el repositorio."
+            exit 1
+          fi
+          echo "$GOOGLE_SERVICES_JSON_B64" | base64 --decode > app/google-services.json
+
       - name: Run lint
         run: ./gradlew lintDevDebug
 
@@ -55,6 +65,16 @@ jobs:
           echo "ADMOB_APP_ID=test" >> local.properties
           echo "ADMOB_PROD_REWARDED_ID=test" >> local.properties
 
+      - name: Create google-services.json
+        env:
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON_B64" ]; then
+            echo "::error::Falta el secret GOOGLE_SERVICES_JSON_B64 en el repositorio."
+            exit 1
+          fi
+          echo "$GOOGLE_SERVICES_JSON_B64" | base64 --decode > app/google-services.json
+
       - name: Run unit tests
         run: ./gradlew testDevDebugUnitTest
 
@@ -80,6 +100,16 @@ jobs:
           echo "PLACES_API_KEY=test" > local.properties
           echo "ADMOB_APP_ID=test" >> local.properties
           echo "ADMOB_PROD_REWARDED_ID=test" >> local.properties
+
+      - name: Create google-services.json
+        env:
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON_B64" ]; then
+            echo "::error::Falta el secret GOOGLE_SERVICES_JSON_B64 en el repositorio."
+            exit 1
+          fi
+          echo "$GOOGLE_SERVICES_JSON_B64" | base64 --decode > app/google-services.json
 
       - name: Build dev debug APK
         run: ./gradlew assembleDevDebug

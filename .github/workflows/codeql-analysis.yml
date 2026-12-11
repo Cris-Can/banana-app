@@ -46,6 +46,17 @@ jobs:
           echo "ADMOB_PROD_REWARDED_ID=test" >> local.properties
         if: matrix.language == 'java-kotlin'
 
+      - name: Create google-services.json
+        env:
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON_B64" ]; then
+            echo "::error::Falta el secret GOOGLE_SERVICES_JSON_B64 en el repositorio."
+            exit 1
+          fi
+          echo "$GOOGLE_SERVICES_JSON_B64" | base64 --decode > app/google-services.json
+        if: matrix.language == 'java-kotlin'
+
       - name: Build Kotlin
         run: ./gradlew assembleDevDebug --build-cache
         if: matrix.language == 'java-kotlin'

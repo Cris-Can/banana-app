@@ -44,3 +44,12 @@ play_store_api_key.json
 *.hprof
 hs_err_pid*
 replay_pid*
+
+# 🔒 Secretos y credenciales (defensivo)
+.env
+.env.*
+!.env.example
+*.p8
+*.cer
+*.der
+*.b64

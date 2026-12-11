@@ -39,15 +39,18 @@ jobs:
           fi
           echo "Longitud del secret: ${#GOOGLE_SERVICES_JSON_B64} caracteres"
           printf '%s' "$GOOGLE_SERVICES_JSON_B64" > /tmp/gs_secret
-          if [ "$(head -c 1 /tmp/gs_secret)" = "{" ]; then
-            echo "Secret en formato JSON plano"
+          sed -i '1s/^\xEF\xBB\xBF//' /tmp/gs_secret
+          if grep -q '"project_info"' /tmp/gs_secret; then
+            echo "Secret contiene JSON plano"
             cp /tmp/gs_secret app/google-services.json
           else
-            echo "Secret en formato base64"
-            tr -d ' \r\n' < /tmp/gs_secret | base64 --decode > app/google-services.json 2>/dev/null || true
+            echo "Secret no es JSON plano; se intenta base64"
+            tr -d ' \r\n\t' < /tmp/gs_secret | base64 --decode > app/google-services.json 2>/dev/null || true
+            sed -i '1s/^\xEF\xBB\xBF//' app/google-services.json
           fi
-          if [ "$(head -c 1 app/google-services.json)" != "{" ]; then
-            echo "::error::El secret no contiene un google-services.json valido (JSON plano o base64)"
+          if ! grep -q '"project_info"' app/google-services.json; then
+            INICIO=$(head -c 8 /tmp/gs_secret | tr -d '\n')
+            echo "::error::El secret no es un google-services.json valido ni base64 del mismo. Longitud=${#GOOGLE_SERVICES_JSON_B64}, empieza por '${INICIO}'"
             exit 1
           fi
 
@@ -87,15 +90,18 @@ jobs:
           fi
           echo "Longitud del secret: ${#GOOGLE_SERVICES_JSON_B64} caracteres"
           printf '%s' "$GOOGLE_SERVICES_JSON_B64" > /tmp/gs_secret
-          if [ "$(head -c 1 /tmp/gs_secret)" = "{" ]; then
-            echo "Secret en formato JSON plano"
+          sed -i '1s/^\xEF\xBB\xBF//' /tmp/gs_secret
+          if grep -q '"project_info"' /tmp/gs_secret; then
+            echo "Secret contiene JSON plano"
             cp /tmp/gs_secret app/google-services.json
           else
-            echo "Secret en formato base64"
-            tr -d ' \r\n' < /tmp/gs_secret | base64 --decode > app/google-services.json 2>/dev/null || true
+            echo "Secret no es JSON plano; se intenta base64"
+            tr -d ' \r\n\t' < /tmp/gs_secret | base64 --decode > app/google-services.json 2>/dev/null || true
+            sed -i '1s/^\xEF\xBB\xBF//' app/google-services.json
           fi
-          if [ "$(head -c 1 app/google-services.json)" != "{" ]; then
-            echo "::error::El secret no contiene un google-services.json valido (JSON plano o base64)"
+          if ! grep -q '"project_info"' app/google-services.json; then
+            INICIO=$(head -c 8 /tmp/gs_secret | tr -d '\n')
+            echo "::error::El secret no es un google-services.json valido ni base64 del mismo. Longitud=${#GOOGLE_SERVICES_JSON_B64}, empieza por '${INICIO}'"
             exit 1
           fi
 
@@ -135,15 +141,18 @@ jobs:
           fi
           echo "Longitud del secret: ${#GOOGLE_SERVICES_JSON_B64} caracteres"
           printf '%s' "$GOOGLE_SERVICES_JSON_B64" > /tmp/gs_secret
-          if [ "$(head -c 1 /tmp/gs_secret)" = "{" ]; then
-            echo "Secret en formato JSON plano"
+          sed -i '1s/^\xEF\xBB\xBF//' /tmp/gs_secret
+          if grep -q '"project_info"' /tmp/gs_secret; then
+            echo "Secret contiene JSON plano"
             cp /tmp/gs_secret app/google-services.json
           else
-            echo "Secret en formato base64"
-            tr -d ' \r\n' < /tmp/gs_secret | base64 --decode > app/google-services.json 2>/dev/null || true
+            echo "Secret no es JSON plano; se intenta base64"
+            tr -d ' \r\n\t' < /tmp/gs_secret | base64 --decode > app/google-services.json 2>/dev/null || true
+            sed -i '1s/^\xEF\xBB\xBF//' app/google-services.json
           fi
-          if [ "$(head -c 1 app/google-services.json)" != "{" ]; then
-            echo "::error::El secret no contiene un google-services.json valido (JSON plano o base64)"
+          if ! grep -q '"project_info"' app/google-services.json; then
+            INICIO=$(head -c 8 /tmp/gs_secret | tr -d '\n')
+            echo "::error::El secret no es un google-services.json valido ni base64 del mismo. Longitud=${#GOOGLE_SERVICES_JSON_B64}, empieza por '${INICIO}'"
             exit 1
           fi
 

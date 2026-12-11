@@ -59,12 +59,16 @@ jobs:
             exit 1
           fi
           echo "Longitud del secret: ${#GOOGLE_SERVICES_JSON_B64} caracteres"
-          if ! echo "$GOOGLE_SERVICES_JSON_B64" | base64 --decode > app/google-services.json 2>/dev/null; then
-            echo "::error::El secret GOOGLE_SERVICES_JSON_B64 no es base64 valido"
-            exit 1
+          printf '%s' "$GOOGLE_SERVICES_JSON_B64" > /tmp/gs_secret
+          if [ "$(head -c 1 /tmp/gs_secret)" = "{" ]; then
+            echo "Secret en formato JSON plano"
+            cp /tmp/gs_secret app/google-services.json
+          else
+            echo "Secret en formato base64"
+            tr -d ' \r\n' < /tmp/gs_secret | base64 --decode > app/google-services.json 2>/dev/null || true
           fi
-          if ! head -c 1 app/google-services.json | grep -q '{'; then
-            echo "::error::El contenido decodificado no parece google-services.json (no empieza con llave)"
+          if [ "$(head -c 1 app/google-services.json)" != "{" ]; then
+            echo "::error::El secret no contiene un google-services.json valido (JSON plano o base64)"
             exit 1
           fi
 

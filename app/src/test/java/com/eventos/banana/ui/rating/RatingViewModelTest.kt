@@ -6,7 +6,6 @@ import com.eventos.banana.data.repository.RatingRepository
 import com.eventos.banana.data.repository.UserRepository
 import com.eventos.banana.domain.model.EventType
 import com.eventos.banana.domain.model.UserProfile
-import com.eventos.banana.domain.usecase.rating.GetPendingRatingsUseCase
 import io.mockk.*
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
@@ -24,7 +23,6 @@ class RatingViewModelTest {
     private lateinit var userRepository: UserRepository
     private lateinit var ratingRepository: RatingRepository
     private lateinit var encounterRepo: EncounterRepository
-    private lateinit var getPendingRatingsUseCase: GetPendingRatingsUseCase
 
     private val eventId = "test_event_id"
     private val eventType = EventType.SOCIAL
@@ -41,7 +39,6 @@ class RatingViewModelTest {
         userRepository = mockk()
         ratingRepository = mockk()
         encounterRepo = mockk()
-        getPendingRatingsUseCase = mockk()
 
         // Default mock behaviors to allow successful initialization
         coEvery { userRepository.getUsers(any()) } returns emptyList()
@@ -59,8 +56,7 @@ class RatingViewModelTest {
             participantIds = participantIds,
             userRepository = userRepository,
             ratingRepository = ratingRepository,
-            encounterRepo = encounterRepo,
-            getPendingRatingsUseCase = getPendingRatingsUseCase
+            encounterRepo = encounterRepo
         )
     }
 

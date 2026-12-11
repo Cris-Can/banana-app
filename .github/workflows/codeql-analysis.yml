@@ -51,10 +51,18 @@ jobs:
           GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
         run: |
           if [ -z "$GOOGLE_SERVICES_JSON_B64" ]; then
-            echo "::error::Falta el secret GOOGLE_SERVICES_JSON_B64 en el repositorio."
+            echo "::error::Secret GOOGLE_SERVICES_JSON_B64 no existe o esta vacio"
             exit 1
           fi
-          echo "$GOOGLE_SERVICES_JSON_B64" | base64 --decode > app/google-services.json
+          echo "Longitud del secret: ${#GOOGLE_SERVICES_JSON_B64} caracteres"
+          if ! echo "$GOOGLE_SERVICES_JSON_B64" | base64 --decode > app/google-services.json 2>/dev/null; then
+            echo "::error::El secret GOOGLE_SERVICES_JSON_B64 no es base64 valido"
+            exit 1
+          fi
+          if ! head -c 1 app/google-services.json | grep -q '{'; then
+            echo "::error::El contenido decodificado no parece google-services.json (no empieza con llave)"
+            exit 1
+          fi
         if: matrix.language == 'java-kotlin'
 
       - name: Build Kotlin

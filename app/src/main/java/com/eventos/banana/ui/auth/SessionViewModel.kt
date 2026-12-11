@@ -4,27 +4,25 @@ import android.app.Application
 import androidx.lifecycle.viewModelScope
 import com.eventos.banana.data.repository.AuthRepository
 import com.eventos.banana.data.repository.BiometricRepository
-import com.eventos.banana.util.AppConstants
-import com.eventos.banana.util.BiometricHelper
 import com.eventos.banana.util.GeohashUtils
 import com.eventos.banana.data.repository.UserRepository
 import com.eventos.banana.domain.model.LoginUiState
 import com.eventos.banana.domain.model.RegisterUiState
 import com.eventos.banana.domain.model.ProfileUiState
 import com.eventos.banana.domain.model.SessionState
-import com.eventos.banana.domain.model.UserProfile
-import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.catch
-import com.google.firebase.firestore.ListenerRegistration
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
+import com.eventos.banana.core.logging.AppLogger
 import com.eventos.banana.core.error.ErrorMapper
+import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.tasks.await
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 
@@ -69,6 +67,15 @@ class SessionViewModel @Inject constructor(
     // 📍 Location Update Feedback
     private val _locationUpdateMessage = MutableStateFlow<String?>(null)
     val locationUpdateMessage: StateFlow<String?> = _locationUpdateMessage.asStateFlow()
+
+    // 🔽 Bottom bar re-selec events
+    private val _explorarReselect = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val explorarReselect: SharedFlow<Unit> = _explorarReselect
+    private val _mensajesReselect = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val mensajesReselect: SharedFlow<Unit> = _mensajesReselect
+
+    fun onExplorarReselect() { _explorarReselect.tryEmit(Unit) }
+    fun onMensajesReselect() { _mensajesReselect.tryEmit(Unit) }
     
     fun clearLocationMessage() {
         _locationUpdateMessage.value = null
@@ -87,15 +94,13 @@ class SessionViewModel @Inject constructor(
     // =====================================================
     // SESSION CHECK (APP START)
     // =====================================================
-    // 🔒 Initialize from cache to avoid verification screen flash
-    var isEmailVerified by androidx.compose.runtime.mutableStateOf(
+    private val _isEmailVerified = MutableStateFlow(
         sharedPreferences?.getBoolean("email_verified_cache", false) ?: false
     )
-        private set
-    
-    // 🔒 Track if verification check is complete to prevent premature navigation
-    var isVerificationChecked by androidx.compose.runtime.mutableStateOf(false)
-        private set
+    val isEmailVerified: StateFlow<Boolean> = _isEmailVerified.asStateFlow()
+
+    private val _isVerificationChecked = MutableStateFlow(false)
+    val isVerificationChecked: StateFlow<Boolean> = _isVerificationChecked.asStateFlow()
 
     private fun checkSession() {
         if (authRepository.isUserLoggedIn()) {
@@ -104,22 +109,22 @@ class SessionViewModel @Inject constructor(
                 try {
                     // 🆕 Force reload to pick up fresh email_verified status
                     authRepository.reloadUser()
-                    isEmailVerified = authRepository.isEmailVerified()
+                    _isEmailVerified.value = authRepository.isEmailVerified()
                     // 🔒 Cache verification state
-                    sharedPreferences.edit()?.putBoolean("email_verified_cache", isEmailVerified)?.apply()
-                    android.util.Log.d("SessionViewModel", "Session check: reload success. Verified: $isEmailVerified")
-                    if (isEmailVerified) {
+                    sharedPreferences.edit()?.putBoolean("email_verified_cache", _isEmailVerified.value)?.apply()
+                    AppLogger.d("SessionViewModel", "Session check: reload success. Verified: ${_isEmailVerified.value}")
+                    if (_isEmailVerified.value) {
                         val uid = authRepository.currentUid() ?: return@launch
                         userRepository.updateVerificationStatus(uid, true)
-                        android.util.Log.d("SessionViewModel", "Session check: isVerified sync success")
+                        AppLogger.d("SessionViewModel", "Session check: isVerified sync success")
                     }
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
-                    android.util.Log.e("SessionViewModel", "Session check: reload/sync FAILED: ${e.message}")
-                    isEmailVerified = authRepository.isEmailVerified()
+                    AppLogger.e("SessionViewModel", "Session check: reload/sync FAILED: ${e.message}")
+                    _isEmailVerified.value = authRepository.isEmailVerified()
                 } finally {
                     // 🔒 Mark verification check as complete
-                    isVerificationChecked = true
+                    _isVerificationChecked.value = true
                 }
                 loadUserProfile()
                 registerFcmToken()
@@ -144,10 +149,10 @@ class SessionViewModel @Inject constructor(
     fun refreshVerificationStatus() {
         viewModelScope.launch {
             authRepository.reloadUser()
-            isEmailVerified = authRepository.isEmailVerified()
+            _isEmailVerified.value = authRepository.isEmailVerified()
             // 🔒 Cache verification state
-            sharedPreferences.edit()?.putBoolean("email_verified_cache", isEmailVerified)?.apply()
-            if (isEmailVerified) {
+            sharedPreferences.edit()?.putBoolean("email_verified_cache", _isEmailVerified.value)?.apply()
+            if (_isEmailVerified.value) {
                 val uid = authRepository.currentUid() ?: return@launch
                 userRepository.updateVerificationStatus(uid, true)
             }
@@ -168,10 +173,26 @@ class SessionViewModel @Inject constructor(
         _profileUiState.value = ProfileUiState(isLoading = true)
 
         profileJob = viewModelScope.launch {
+            // Timeout fallback: if profile never loads in 15s, show error instead of infinite spinner
+            launch {
+                kotlinx.coroutines.delay(15_000)
+                if (_profileUiState.value.isLoading && _profileUiState.value.profile == null) {
+                    AppLogger.w("SessionViewModel", "Profile load timeout after 15s")
+                    _profileUiState.value = ProfileUiState(
+                        isLoading = false,
+                        errorMessage = "No se pudo cargar el perfil. Desliza para reintentar."
+                    )
+                }
+            }
+            
             userRepository.observeUserProfile(uid)
                 .catch { e ->
                     if (e is CancellationException) throw e
-                    android.util.Log.e("SessionViewModel", "Error observing profile", e)
+                    AppLogger.e("SessionViewModel", "Error observing profile", e)
+                    _profileUiState.value = ProfileUiState(
+                        isLoading = false,
+                        errorMessage = "Error al cargar perfil"
+                    )
                 }
                 .collect { profile ->
                     // 📍 Detect & Notify Location Changes (UX)
@@ -221,23 +242,31 @@ class SessionViewModel @Inject constructor(
     fun login(email: String, password: String) {
         viewModelScope.launch {
             _loginUiState.value = LoginUiState(isLoading = true)
+            try {
+                val result = loginUseCase(email, password)
 
-            val result = loginUseCase(email, password)
-
-            if (result.isSuccess) {
-                _loginUiState.value = LoginUiState(isLoading = false)
-                _sessionState.value = SessionState.AUTHENTICATED
-                
-                isEmailVerified = result.getOrDefault(false)
-                sharedPreferences.edit()?.putBoolean("email_verified_cache", isEmailVerified)?.apply()
-                isVerificationChecked = true
-                
-                loadUserProfile()
-                registerFcmToken()
-            } else {
+                if (result.isSuccess) {
+                    _loginUiState.value = LoginUiState(isLoading = false)
+                    _sessionState.value = SessionState.AUTHENTICATED
+                    
+                    _isEmailVerified.value = result.getOrDefault(false)
+                    sharedPreferences.edit()?.putBoolean("email_verified_cache", _isEmailVerified.value)?.apply()
+                    _isVerificationChecked.value = true
+                    
+                    loadUserProfile()
+                    registerFcmToken()
+                } else {
+                    _loginUiState.value = LoginUiState(
+                        isLoading = false,
+                        errorMessage = result.exceptionOrNull()?.message ?: "Email o contrasena incorrectos"
+                    )
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                AppLogger.e(e, "SessionViewModel.login() threw exception")
                 _loginUiState.value = LoginUiState(
                     isLoading = false,
-                    errorMessage = result.exceptionOrNull()?.message ?: "Email o contraseña incorrectos"
+                    errorMessage = "Error inesperado. Intenta de nuevo."
                 )
             }
         }
@@ -250,9 +279,11 @@ class SessionViewModel @Inject constructor(
         return biometricRepository.isBiometricLoginEnabled()
     }
 
-    fun enableBiometricLogin(email: String, password: String) {
-        biometricRepository.setBiometricLoginEnabled(true, email, password)
-        _hasBiometricCredentials.value = true
+    fun enableBiometricLogin(email: String) {
+        viewModelScope.launch {
+            val success = biometricRepository.setBiometricLoginEnabled(true, email)
+            _hasBiometricCredentials.value = success
+        }
     }
 
     fun disableBiometricLogin() {
@@ -260,34 +291,45 @@ class SessionViewModel @Inject constructor(
         _hasBiometricCredentials.value = false
     }
 
-    fun loginWithBiometrics(): Boolean {
-        val credentials = biometricRepository.getSavedCredentials()
-            ?: return false
+    fun loginWithBiometrics() {
+        val credentials = biometricRepository.getSavedCredentials() ?: return
         
-        val (email, password) = credentials
+        val (email, reauthToken) = credentials
         viewModelScope.launch {
             _loginUiState.value = LoginUiState(isLoading = true)
             
-            val result = loginUseCase(email, password)
+            val result = try {
+                FirebaseAuth.getInstance().signInWithCustomToken(reauthToken).await()
+                Result.success(Unit)
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
             
             if (result.isSuccess) {
                 _loginUiState.value = LoginUiState(isLoading = false)
                 _sessionState.value = SessionState.AUTHENTICATED
                 
-                isEmailVerified = result.getOrDefault(false)
-                sharedPreferences.edit()?.putBoolean("email_verified_cache", isEmailVerified)?.apply()
-                isVerificationChecked = true
+                try {
+                    authRepository.reloadUser()
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    AppLogger.e(e, "loginWithBiometrics: reloadUser failed")
+                }
+                val user = FirebaseAuth.getInstance().currentUser
+                val isVerified = user?.isEmailVerified == true
+                _isEmailVerified.value = isVerified
+                sharedPreferences.edit()?.putBoolean("email_verified_cache", isVerified)?.apply()
+                _isVerificationChecked.value = true
                 
                 loadUserProfile()
                 registerFcmToken()
             } else {
                 _loginUiState.value = LoginUiState(
                     isLoading = false,
-                    errorMessage = result.exceptionOrNull()?.message ?: "Error de autenticación biométrica"
+                    errorMessage = result.exceptionOrNull()?.message ?: "Error de autenticacion biometrica"
                 )
             }
         }
-        return true
     }
 
     // =====================================================
@@ -343,34 +385,49 @@ class SessionViewModel @Inject constructor(
         country: String? = null,
         latitude: Double? = null,
         longitude: Double? = null,
-        invitationCode: String? = null
+        invitationCode: String? = null,
+        photoUri: android.net.Uri? = null
     ) {
         viewModelScope.launch {
             _registerUiState.value = RegisterUiState(isLoading = true)
             
-            val result = registerUseCase(email, password, nickname, birthDate, commune, region, country, latitude, longitude, invitationCode)
+            try {
+                // Compress photo to bytes if provided
+                val photoBytes = if (photoUri != null) {
+                    com.eventos.banana.util.ImageCompressor.compressFromUri(getApplication(), photoUri)
+                } else null
+                
+                val result = registerUseCase(email, password, nickname, birthDate, commune, region, country, latitude, longitude, invitationCode, photoBytes)
 
-            if (result.isSuccess) {
-                _sessionState.value = SessionState.AUTHENTICATED
-                isEmailVerified = false
-                isVerificationChecked = true
-                
-                sharedPreferences.edit()?.putBoolean("email_verified_cache", false)?.apply()
-                
+                if (result.isSuccess) {
+                    _sessionState.value = SessionState.AUTHENTICATED
+                    _isEmailVerified.value = false
+                    _isVerificationChecked.value = true
+                    
+                    sharedPreferences.edit()?.putBoolean("email_verified_cache", false)?.apply()
+                    
+                    _registerUiState.value = RegisterUiState(
+                        isLoading = false,
+                        isSuccess = true
+                    )
+                    
+                    // 🔔 CRITICAL: Sync FCM token and profile on registration
+                    // Without this, new users never receive push notifications
+                    loadUserProfile()
+                    registerFcmToken()
+                    observeNotifications()
+                } else {
+                    _registerUiState.value = RegisterUiState(
+                        isLoading = false,
+                        errorMessage = result.exceptionOrNull()?.message ?: "Error desconocido"
+                    )
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                AppLogger.e(e, "SessionViewModel.register() threw exception")
                 _registerUiState.value = RegisterUiState(
                     isLoading = false,
-                    isSuccess = true
-                )
-                
-                // 🔔 CRITICAL: Sync FCM token and profile on registration
-                // Without this, new users never receive push notifications
-                loadUserProfile()
-                registerFcmToken()
-                observeNotifications()
-            } else {
-                _registerUiState.value = RegisterUiState(
-                    isLoading = false,
-                    errorMessage = result.exceptionOrNull()?.message ?: "Error desconocido"
+                    errorMessage = "Error inesperado al registrar. Intenta de nuevo."
                 )
             }
         }
@@ -392,8 +449,8 @@ class SessionViewModel @Inject constructor(
         _unreadNotificationsCount.value = 0
         
         // 🔒 Reset verification flags on logout
-        isEmailVerified = false
-        isVerificationChecked = false
+        _isEmailVerified.value = false
+        _isVerificationChecked.value = false
         sharedPreferences.edit()?.putBoolean("email_verified_cache", false)?.apply()
 
         authRepository.logout()
@@ -430,7 +487,7 @@ class SessionViewModel @Inject constructor(
             notificationRepository.observeNotifications(uid)
                 .catch { e ->
                     if (e is CancellationException) throw e
-                    android.util.Log.e("SessionViewModel", "Error observando notificaciones: ${e.message}")
+                    AppLogger.e("SessionViewModel", "Error observando notificaciones: ${e.message}")
                 }
                 .collect { notifications ->
                     _unreadNotificationsCount.value = notifications.count { !it.read }
@@ -438,8 +495,51 @@ class SessionViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Actualiza inmediatamente isProfileVisible en el estado local,
+     * sin esperar el snapshot listener de Firestore (~8s de retraso).
+     */
+    fun setProfileVisibility(visible: Boolean) {
+        val current = _profileUiState.value
+        if (current.profile != null) {
+            _profileUiState.value = current.copy(
+                profile = current.profile?.copy(isProfileVisible = visible)
+            )
+            AppLogger.d("SessionViewModel", "setProfileVisibility($visible) -> perfil actualizado en UI state")
+        } else {
+            AppLogger.w("SessionViewModel", "setProfileVisibility($visible) -> perfil nulo, no se pudo actualizar")
+        }
+    }
+
     fun currentUserId(): String {
         return authRepository.currentUid() ?: ""
+    }
+
+    fun saveInterests(selectedEventTypes: List<String>, onSuccess: () -> Unit, onError: (() -> Unit)? = null) {
+        val uid = authRepository.currentUid() ?: run {
+            AppLogger.e("SessionViewModel", "saveInterests: currentUid is null")
+            onError?.invoke()
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val currentProfile = _profileUiState.value.profile
+                userRepository.updateSocialProfile(uid, currentProfile?.aboutMe ?: "", selectedEventTypes)
+                userRepository.updateNotificationsReady(uid, true)
+                val updated = currentProfile?.copy(
+                    interests = selectedEventTypes,
+                    notificationsReady = true
+                )
+                if (updated != null) {
+                    _profileUiState.value = ProfileUiState(profile = updated, isLoading = false)
+                }
+                onSuccess()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                AppLogger.e("SessionViewModel", "Error saving interests", e)
+                onError?.invoke()
+            }
+        }
     }
 
     fun updateProfileLocation(latitude: Double, longitude: Double) {
@@ -454,18 +554,18 @@ class SessionViewModel @Inject constructor(
                     val commune = result.commune
                     val region = result.region
                     val country = result.country
-                    val geohash = GeohashUtils.encode(latitude, longitude, GeohashUtils.getPrecisionForRadius(AppConstants.DEFAULT_SEARCH_RADIUS_KM))
+                     val geohash = GeohashUtils.encode(latitude, longitude, GeohashUtils.getPrecisionForRadius(20))
                     
                     // Only update if it's different to save Firestore writes
                     val currentProfile = _profileUiState.value.profile
                     if (currentProfile?.commune != commune || currentProfile.region != region || currentProfile.country != country) {
                         userRepository.updateLocation(uid, region, commune, country, latitude, longitude, geohash)
-                        android.util.Log.d("SessionViewModel", "📍 Profile location auto-updated: $commune, $country")
+                        AppLogger.d("SessionViewModel", "📍 Profile location auto-updated: $commune, $country")
                     }
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                android.util.Log.e("SessionViewModel", "Error auto-updating location", e)
+                AppLogger.e("SessionViewModel", "Error auto-updating location", e)
             }
         }
     }

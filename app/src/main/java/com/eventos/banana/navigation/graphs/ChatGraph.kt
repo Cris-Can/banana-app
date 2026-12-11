@@ -20,8 +20,10 @@ import com.eventos.banana.ui.messages.ConversationsScreen
 import com.eventos.banana.ui.profile.UserViewModel
 import com.eventos.banana.navigation.Screen
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.flowOf
 import com.eventos.banana.domain.model.ConversationTheme
 import com.eventos.banana.domain.model.resolveTheme
+import com.eventos.banana.core.logging.AppLogger
 import com.eventos.banana.ui.messages.ThemeConfigDialog
 
 fun NavGraphBuilder.chatGraph(
@@ -35,6 +37,7 @@ fun NavGraphBuilder.chatGraph(
         val conversationsFlow = remember(currentUserId) { conversationsViewModel.observeConversations(currentUserId) }
         val conversations by conversationsFlow.collectAsState(initial = emptyList())
         val userProfiles by conversationsViewModel.profiles.collectAsState()
+        val userRatings by conversationsViewModel.userRatings.collectAsState()
         val profileUiState by sessionViewModel.profileUiState.collectAsState()
         val blockedUsers = profileUiState.profile?.blockedUsers ?: emptyList()
         val filteredConversations = remember(conversations, blockedUsers) {
@@ -52,6 +55,7 @@ fun NavGraphBuilder.chatGraph(
             conversations = filteredConversations,
             currentUserId = currentUserId,
             userProfiles = userProfiles,
+            userRatings = userRatings,
             onConversationClick = { conversationId -> navController.navigate("chat/$conversationId") },
             onDeleteConversation = { conversationId ->
                 scope.launch { conversationsViewModel.deleteConversation(conversationId) }
@@ -76,23 +80,35 @@ fun NavGraphBuilder.chatGraph(
         val context = androidx.compose.ui.platform.LocalContext.current
 
         val activeConversationId by chatViewModel.activeConversationId.collectAsState()
-        LaunchedEffect(activeConversationId) {
-            if (activeConversationId != null && activeConversationId != conversationId) {
-                navController.navigate("chat/$activeConversationId") {
-                    popUpTo("chat/$conversationId") { inclusive = true }
-                }
+
+        // Marcar como leído solo con ID real
+        val resolvedId = activeConversationId ?: conversationId
+        LaunchedEffect(resolvedId) {
+            if (!resolvedId.startsWith("usr_")) {
+                messageRepository.markConversationAsRead(resolvedId, currentUserId)
             }
         }
 
-        LaunchedEffect(conversationId) {
-            if (!conversationId.startsWith("usr_")) {
-                messageRepository.markConversationAsRead(conversationId, currentUserId)
-            }
-        }
         var messageLimit by remember { mutableIntStateOf(30) }
-        val messages by messageRepository.observeMessages(conversationId, messageLimit)
-            .collectAsState(initial = emptyList())
-        val conversationDetails by messageRepository.observeConversation(conversationId).collectAsState(initial = null)
+
+        // OBSERVAR MENSAJES solo con ID resuelto, nunca con usr_
+        val messages by remember(resolvedId, messageLimit) {
+            if (resolvedId.startsWith("usr_")) {
+                // Aún no resuelto → lista vacía
+                flowOf(emptyList())
+            } else {
+                messageRepository.observeMessages(resolvedId, messageLimit)
+            }
+        }.collectAsState(initial = emptyList())
+
+        // OBSERVAR DETALLES solo con ID resuelto
+        val conversationDetails by remember(resolvedId) {
+            if (resolvedId.startsWith("usr_")) {
+                flowOf(null)
+            } else {
+                messageRepository.observeConversation(resolvedId)
+            }
+        }.collectAsState(initial = null)
         val themeColor = conversationDetails?.themeColor
         val chatTheme = remember(conversationDetails) { conversationDetails?.resolveTheme() ?: ConversationTheme() }
         var showThemeDialog by remember { mutableStateOf(false) }
@@ -126,7 +142,7 @@ fun NavGraphBuilder.chatGraph(
 
         val scope = rememberCoroutineScope()
         val onUpdateTheme = { theme: ConversationTheme ->
-            scope.launch { messageRepository.updateConversationTheme(conversationId, theme) }
+            scope.launch { messageRepository.updateConversationTheme(resolvedId, theme) }
         }
         val onOpenThemeConfig = {
             if (isPremium) {
@@ -176,17 +192,18 @@ fun NavGraphBuilder.chatGraph(
             },
             onDeleteMessage = { msgId ->
                 scope.launch { 
-                    val result = messageRepository.deleteMessage(conversationId, msgId) 
+                    AppLogger.d("ChatGraph", "onDeleteMessage: msgId=$msgId, resolvedId=$resolvedId")
+                    val result = messageRepository.deleteMessage(resolvedId, msgId) 
                     result.onFailure { e ->
-                        android.widget.Toast.makeText(context, "❌ Error al borrar mensaje: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
-                        android.util.Log.e("ChatGraph", "Failed to delete message $msgId", e)
+                        AppLogger.e(e, "ChatGraph: Failed to delete message $msgId from conversation $resolvedId")
+                        android.widget.Toast.makeText(context, "❌ Error al borrar: ${e.message ?: e.javaClass.simpleName}", android.widget.Toast.LENGTH_LONG).show()
                     }.onSuccess {
                         android.widget.Toast.makeText(context, "✅ Mensaje borrado", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
             },
             onEditMessage = { msgId, old, new ->
-                scope.launch { messageRepository.editMessage(conversationId, msgId, old, new) }
+                scope.launch { messageRepository.editMessage(resolvedId, msgId, old, new) }
             },
             onLoadMore = { messageLimit += 30 },
             onProfileClick = {
@@ -200,7 +217,7 @@ fun NavGraphBuilder.chatGraph(
             ThemeConfigDialog(
                 currentTheme = chatTheme,
                 onSave = { newTheme ->
-                    scope.launch { messageRepository.updateConversationTheme(conversationId, newTheme) }
+                    scope.launch { messageRepository.updateConversationTheme(resolvedId, newTheme) }
                     showThemeDialog = false
                 },
                 onDismiss = { showThemeDialog = false }

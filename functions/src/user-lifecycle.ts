@@ -6,6 +6,9 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 import { google } from "googleapis";
 import { checkRateLimit } from "./rateLimiter";
 
+/** 30 days in seconds */
+const REAUTH_TOKEN_EXPIRY_SECONDS = 30 * 24 * 60 * 60;
+
 
 
 /**
@@ -250,7 +253,15 @@ export const validateAndGrantPurchase = onCall(
   const uid = request.auth.uid;
 
   // 2. Extract params
-  const { purchaseToken, productId, packageName, eventId } = request.data;
+  const { purchaseToken, productId, packageName, eventId, forceVerify } = request.data;
+
+  const db = admin.firestore();
+
+  // forceVerify mode: no purchaseToken provided, verify existing subscription state server-side
+  if (forceVerify === true) {
+    return await handleForceVerify(uid, db);
+  }
+
   if (!purchaseToken || !productId || !packageName) {
     throw new HttpsError("invalid-argument", "Missing purchaseToken, productId, or packageName.");
   }
@@ -260,8 +271,6 @@ export const validateAndGrantPurchase = onCall(
   if (!rateLimit.success) {
     throw new HttpsError("resource-exhausted", rateLimit.error || "Rate limit exceeded");
   }
-
-  const db = admin.firestore();
 
   try {
     // 3. Get Google Play Developer API access (ADC — runtime SA must have androidpublisher.user role)
@@ -283,7 +292,6 @@ export const validateAndGrantPurchase = onCall(
       let expiryMs = 0;
       let autoRenewing = false;
       let subscriptionState = "ACTIVE";
-      let validationError: any = null;
 
       try {
         const subResponse = await playApi.purchases.subscriptionsv2.get({
@@ -328,18 +336,15 @@ export const validateAndGrantPurchase = onCall(
         console.log(`[BILLING] Subscription ${productId} for ${uid}: state=${subscriptionState}, expiry=${new Date(expiryMs)}, autoRenewing=${autoRenewing}`);
         googlePlayValidated = true;
       } catch (err: any) {
-        console.warn(`[BILLING] Google Play validation failed for ${uid}, granting Gold anyway (lenient mode):`, err?.message || err);
-        validationError = err?.message || String(err);
-        // Default values: Gold granted optimistically
-        expiryMs = Date.now() + 365 * 24 * 60 * 60 * 1000; // +1 year
-        autoRenewing = true;
-        subscriptionState = "ACTIVE";
+        console.error(`[BILLING] Google Play validation FAILED for ${uid}, REJECTING purchase:`, err?.message || err);
+        throw new HttpsError("failed-precondition", "No se pudo validar la compra con Google Play. Intenta nuevamente.");
       }
 
       // 5. Update user profile with subscription details
       const userUpdates: any = {
         isGold: true,
         subscriptionType: "GOLD",
+        goldSource: "purchase",
         goldPurchaseToken: purchaseToken,
         goldUpdatedAt: admin.firestore.FieldValue.serverTimestamp(),
         subscriptionExpiry: expiryMs,
@@ -347,10 +352,6 @@ export const validateAndGrantPurchase = onCall(
         subscriptionState: subscriptionState,
         googlePlayValidated: googlePlayValidated,
       };
-
-      if (validationError) {
-        userUpdates.goldValidationError = validationError;
-      }
 
       await db.collection("users").doc(uid).update(userUpdates);
 
@@ -471,6 +472,172 @@ export const validateAndGrantPurchase = onCall(
 });
 
 /**
+ * Force-verify user's subscription status against Google Play API.
+ * Called when the client detects no local subscription (e.g. periodic check).
+ * If the stored purchase token is still valid → keeps Gold.
+ * If expired or invalid → revokes Gold.
+ */
+async function handleForceVerify(uid: string, db: admin.firestore.Firestore) {
+  console.log(`[FORCE_VERIFY] Verifying subscription for user ${uid}`);
+
+  const userDoc = await db.collection("users").doc(uid).get();
+  if (!userDoc.exists) {
+    throw new HttpsError("not-found", "User not found");
+  }
+
+  const userData = userDoc.data()!;
+  const storedToken = userData.goldPurchaseToken;
+  const goldSource = userData.goldSource;
+
+  // Founders y testers NUNCA pierden Gold — bypass total
+  if (goldSource === "founder" || goldSource === "tester") {
+    console.log(`[FORCE_VERIFY] User ${uid} has goldSource=${goldSource}, skipping revoke`);
+    return { success: true, revoked: false, reason: `${goldSource} bypass` };
+  }
+
+  if (!storedToken) {
+    console.log(`[FORCE_VERIFY] No stored purchase token for ${uid}, revoking Gold`);
+    await db.collection("users").doc(uid).update({
+      isGold: false,
+      subscriptionType: "FREE",
+      subscriptionState: "EXPIRED",
+      goldUpdatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    return { success: true, revoked: true, reason: "No purchase token found" };
+  }
+
+  try {
+    const auth = new google.auth.GoogleAuth({
+      scopes: ["https://www.googleapis.com/auth/androidpublisher"],
+    });
+    const playApi = google.androidpublisher({ version: "v3", auth });
+
+    const packageName = "com.eventos.banana";
+    const subResponse = await playApi.purchases.subscriptionsv2.get({
+      packageName,
+      token: storedToken,
+    });
+
+    const subData = subResponse.data;
+    const lineItem = subData.lineItems?.[0];
+    const expiryTimeStr = lineItem?.expiryTime;
+
+    if (!expiryTimeStr) {
+      throw new Error("No expiry time in response");
+    }
+
+    const expiryMs = new Date(expiryTimeStr).getTime();
+    const now = Date.now();
+    const isExpired = now > expiryMs;
+
+    if (isExpired) {
+      console.log(`[FORCE_VERIFY] Subscription expired for ${uid}, revoking Gold`);
+      await db.collection("users").doc(uid).update({
+        isGold: false,
+        subscriptionType: "FREE",
+        subscriptionState: "EXPIRED",
+        goldUpdatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+      return { success: true, revoked: true, reason: "Subscription expired" };
+    }
+
+    const autoRenewing = lineItem?.autoRenewingPlan?.autoRenewEnabled === true;
+    const isPrepaid = !!lineItem?.prepaidPlan;
+    let state = "ACTIVE";
+    if (!autoRenewing && !isPrepaid) state = "CANCELED";
+
+    console.log(`[FORCE_VERIFY] Subscription still active for ${uid}, keeping Gold`);
+    await db.collection("users").doc(uid).update({
+      isGold: true,
+      subscriptionType: "GOLD",
+      goldSource: "purchase",
+      subscriptionExpiry: expiryMs,
+      subscriptionAutoRenewing: autoRenewing,
+      subscriptionState: state,
+      goldUpdatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    return { success: true, revoked: false, state, expiryTimeMillis: expiryMs };
+  } catch (err: any) {
+    // Si la API falla, NO revocar — es peor revocar Gold legítimo que mantener Gold temporal
+    console.warn(`[FORCE_VERIFY] API call failed for ${uid}, NOT revoking (safe-fail):`, err?.message);
+    return { success: true, revoked: false, reason: "API unreachable, safe-fail" };
+  }
+}
+
+/**
+ * =====================================================
+ * 🔧 SET DEBUG SUBSCRIPTION - Solo Admins
+ * Permite a admins otorgar o revocar Gold a otros usuarios.
+ * Reemplaza la escritura directa bloqueada por Firestore rules.
+ * =====================================================
+ */
+export const setDebugSubscription = onCall(async (request) => {
+  // 1. Auth check
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "User must be authenticated.");
+  }
+  const callerUid = request.auth.uid;
+  const db = admin.firestore();
+
+  // 2. Verificar que el caller es admin (Custom Claims + fallback)
+  const userRecord = await admin.auth().getUser(callerUid);
+  if (userRecord.customClaims?.admin !== true) {
+    const callerDoc = await db.collection("users").doc(callerUid).get();
+    if (!callerDoc.exists || callerDoc.data()?.admin !== true) {
+      throw new HttpsError("permission-denied", "Only admins can modify subscriptions.");
+    }
+  }
+
+  // 3. Extraer parámetros
+  const { targetUserId, gold } = request.data;
+
+  if (!targetUserId || typeof gold !== "boolean") {
+    throw new HttpsError("invalid-argument", "Missing targetUserId or gold (boolean).");
+  }
+
+  // 4. Protección de Founder: nunca degradar un founder
+  const targetDoc = await db.collection("users").doc(targetUserId).get();
+  if (!targetDoc.exists) {
+    throw new HttpsError("not-found", "Target user not found.");
+  }
+
+  const targetData = targetDoc.data()!;
+  const isFounder = targetData.isFounder === true;
+
+  if (isFounder && !gold) {
+    console.log(`[DEBUG_SUB] Blocked attempt to downgrade founder ${targetUserId}`);
+    throw new HttpsError("failed-precondition", "Cannot downgrade a Founder user.");
+  }
+
+  // 5. Preparar updates
+  const updates: Record<string, any> = {
+    goldUpdatedAt: admin.firestore.FieldValue.serverTimestamp(),
+  };
+
+  if (gold) {
+    updates.isGold = true;
+    updates.subscriptionType = "GOLD";
+    updates.goldSource = "tester";
+  } else {
+    updates.isGold = false;
+    updates.subscriptionType = "FREE";
+    updates.goldSource = null;
+    updates.subscriptionState = "EXPIRED";
+  }
+
+  // 6. Aplicar
+  await db.collection("users").doc(targetUserId).update(updates);
+
+  console.log(`[DEBUG_SUB] Admin ${callerUid} set gold=${gold} for user ${targetUserId}`);
+  return {
+    success: true,
+    targetUserId,
+    isGold: gold,
+    subscriptionType: gold ? "GOLD" : "FREE",
+  };
+});
+
+/**
  * =====================================================
  * ✉️ VERIFICACIÓN DE EMAIL - Identity Platform (Bloqueante)
  * Trigger: Cuando un usuario inicia sesión
@@ -570,7 +737,31 @@ export const scheduledEmailVerificationSync = onSchedule(
       }
 
     } catch (error) {
-      console.error("[SYNC_EMAILS] Error durante la sincronización:", error);
+      console.error("[SYNC_EMAILS] Error during sync:", error);
     }
   }
 );
+
+/**
+ * =====================================================
+ * ISSUE REAUTH TOKEN - Callable Function
+ * Generates a short-lived custom token for biometric re-auth.
+ * Replaces plaintext password storage on device.
+ * =====================================================
+ */
+export const issueReauthToken = onCall(async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Debes estar autenticado.");
+
+  try {
+    const customToken = await admin.auth().createCustomToken(uid, {
+      reauth: true,
+    });
+
+    console.log(`[REAUTH] Custom token issued for ${uid}`);
+    return { success: true, token: customToken, expiresIn: REAUTH_TOKEN_EXPIRY_SECONDS };
+  } catch (error: any) {
+    console.error(`[REAUTH] Error issuing token for ${uid}:`, error);
+    throw new HttpsError("internal", "Error al generar token de re-autenticacion.");
+  }
+});

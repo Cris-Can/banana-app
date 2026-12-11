@@ -11,6 +11,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+import com.eventos.banana.core.logging.AppLogger
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.*
@@ -69,7 +70,7 @@ class MainFeedRepository @Inject constructor(
             // Fallback si no hay coordenadas: feed global
             return fetchGlobalEvents(now, limit, lastSnapshot)
         } catch (e: Exception) {
-            android.util.Log.e("MainFeedRepository", "Error fetching events batch: ${e.message}", e)
+            AppLogger.e("MainFeedRepository", "Error fetching events batch: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -82,7 +83,7 @@ class MainFeedRepository @Inject constructor(
         limit: Long,
         lastSnapshot: com.google.firebase.firestore.DocumentSnapshot?
     ): Result<Pair<List<Event>, com.google.firebase.firestore.DocumentSnapshot?>> {
-        android.util.Log.d("MainFeedRepository", "Query Firestore GLOBAL (sin geohash)")
+        AppLogger.d("MainFeedRepository", "Query Firestore GLOBAL (sin geohash)")
         
         var query: Query = eventsCollection
             .whereEqualTo("status", EventStatus.OPEN.name)
@@ -110,7 +111,7 @@ class MainFeedRepository @Inject constructor(
         lastSnapshot: com.google.firebase.firestore.DocumentSnapshot?,
         seenEventIds: Set<String> = emptySet()
     ): Result<Pair<List<Event>, com.google.firebase.firestore.DocumentSnapshot?>> {
-        android.util.Log.d("MainFeedRepository", "Multi-query geohash para radio pequeño: $centerGeohash")
+        AppLogger.d("MainFeedRepository", "Multi-query geohash para radio pequeño: $centerGeohash")
         
         // Obtener geohashes vecinos (precisión 5 para cubrir ~2.4km cada uno)
         val parentGeohash = if (centerGeohash.length > 5) centerGeohash.substring(0, 5) else centerGeohash
@@ -125,9 +126,9 @@ class MainFeedRepository @Inject constructor(
             .orderBy("createdAt", Query.Direction.DESCENDING)
         
         // Query principal: geohash exacto (más preciso)
-        val mainQuery = baseQuery.startAt(centerGeohash).endAt(centerGeohash + "~")
+        var mainQuery = baseQuery.startAt(centerGeohash).endAt(centerGeohash + "~")
         if (lastSnapshot != null) {
-            mainQuery.startAfter(lastSnapshot)
+            mainQuery = mainQuery.startAfter(lastSnapshot)
         }
         
         val mainResult = mainQuery.limit(limit).get().await()
@@ -173,7 +174,7 @@ class MainFeedRepository @Inject constructor(
         limit: Long,
         lastSnapshot: com.google.firebase.firestore.DocumentSnapshot?
     ): Result<Pair<List<Event>, com.google.firebase.firestore.DocumentSnapshot?>> {
-        android.util.Log.d("MainFeedRepository", "Query BoundingBox+Haversine: lat=$centerLat lng=$centerLng radiusKm=$radiusKm")
+        AppLogger.d("MainFeedRepository", "Query BoundingBox+Haversine: lat=$centerLat lng=$centerLng radiusKm=$radiusKm")
         return getEventsInRadius(centerLat, centerLng, radiusKm.toDouble(), limit, startAfter = lastSnapshot)
     }
 
@@ -384,7 +385,7 @@ class MainFeedRepository @Inject constructor(
             val lastDoc = snapshot.documents.lastOrNull()
             Result.success(Pair(filteredEvents, lastDoc))
         } catch (e: Exception) {
-            android.util.Log.e("MainFeedRepository", "Error fetching events by radius: ${e.message}", e)
+            AppLogger.e("MainFeedRepository", "Error fetching events by radius: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -418,22 +419,7 @@ class MainFeedRepository @Inject constructor(
         return EARTH_RADIUS_KM * c
     }
     
-    /**
-     * 🚀 PERFORMANCE: Fast squared distance check (avoids sqrt for comparison)
-     * Use this when you only need to compare distances, not the actual distance value
-     */
-    private fun isWithinRadiusSquared(
-        centerLat: Double, centerLng: Double,
-        eventLat: Double, eventLng: Double,
-        radiusKm: Double
-    ): Boolean {
-        // Simple Euclidean approximation for quick rejection
-        // Good enough for small distances and much faster than Haversine
-        val dLat = (eventLat - centerLat) * 111.0 // ~111 km per degree latitude
-        val dLng = (eventLng - centerLng) * 111.0 * cos(Math.toRadians(centerLat))
-        val distanceSquared = dLat * dLat + dLng * dLng
-        return distanceSquared <= radiusKm * radiusKm
-    }
+
 
     /**
      * Observa eventos en tiempo real.
@@ -466,7 +452,7 @@ class MainFeedRepository @Inject constructor(
 
         val listener = query.limit(limit).addSnapshotListener { snapshot, error ->
             if (error != null) {
-                android.util.Log.e("MainFeedRepository", "Error observing events: ${error.message}", error)
+                AppLogger.e("MainFeedRepository", "Error observing events: ${error.message}", error)
                 trySend(emptyList())
                 return@addSnapshotListener
             }

@@ -2,28 +2,35 @@ package com.eventos.banana.util
 
 import android.content.Context
 import android.content.Intent
-import android.util.Log
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
 import android.net.Uri
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import coil.ImageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
+import com.eventos.banana.R
 import com.eventos.banana.domain.model.Event
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.eventos.banana.core.logging.AppLogger
 import java.io.File
 import java.io.FileOutputStream
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-class ShareHelper(private val context: Context, private val imageLoader: coil.ImageLoader) {
+class ShareHelper(private val context: Context, private val imageLoader: coil.ImageLoader, private val scope: CoroutineScope) {
 
     fun shareEvent(event: Event) {
-        CoroutineScope(Dispatchers.IO).launch {
+        scope.launch(Dispatchers.IO) {
             val shareText = buildShareText(event)
             val imageUri = if (!event.imageUrl.isNullOrBlank()) {
                 downloadImageToCache(event.imageUrl)
@@ -38,8 +45,8 @@ class ShareHelper(private val context: Context, private val imageLoader: coil.Im
     }
 
     private fun buildShareText(event: Event): String {
-        val dateFormat = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
-        val dateStr = dateFormat.format(Date(event.startAt))
+        val dateFormat = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm", Locale.getDefault())
+        val dateStr = dateFormat.format(Instant.ofEpochMilli(event.startAt).atZone(ZoneId.systemDefault()).toLocalDateTime())
         
         // 🔗 Deep link — abre directo el evento si ya tienen la app
         val deepLink = "https://bananaapp-aa46e.web.app/event/${event.id}"
@@ -89,7 +96,7 @@ class ShareHelper(private val context: Context, private val imageLoader: coil.Im
                 file
             )
         } catch (e: Exception) {
-            Log.e("ShareHelper", "Error sharing", e)
+            AppLogger.e(e, "Error sharing")
             null
         }
     }
@@ -101,16 +108,14 @@ class ShareHelper(private val context: Context, private val imageLoader: coil.Im
         // Create mutable bitmap
         val config = original.config ?: Bitmap.Config.ARGB_8888
         val result = original.copy(config, true)
-        val canvas = android.graphics.Canvas(result)
+        val canvas = Canvas(result)
         
-        // Load Logo using ContextCompat (Handles Adaptive Icons/Vectors correctly)
-        // Using mipmap.ic_launcher (default) to be safe or round if available
-        val logoDrawable = androidx.core.content.ContextCompat.getDrawable(
+        val logoDrawable = ContextCompat.getDrawable(
             context, 
-            com.eventos.banana.R.mipmap.ic_launcher_round
-        ) ?: androidx.core.content.ContextCompat.getDrawable(
+            R.mipmap.ic_launcher_round
+        ) ?: ContextCompat.getDrawable(
             context,
-            com.eventos.banana.R.mipmap.ic_launcher
+            R.mipmap.ic_launcher
         )
         
         if (logoDrawable != null) {
@@ -126,14 +131,14 @@ class ShareHelper(private val context: Context, private val imageLoader: coil.Im
             val top = height - scaledLogo.height - padding
             
             // Draw Logo
-            val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+            val paint = Paint(Paint.FILTER_BITMAP_FLAG)
             canvas.drawBitmap(scaledLogo, left.toFloat(), top.toFloat(), paint)
         }
         
         return result
     }
 
-    private fun drawableToBitmap(drawable: android.graphics.drawable.Drawable): Bitmap {
+    private fun drawableToBitmap(drawable: Drawable): Bitmap {
         if (drawable is BitmapDrawable) {
             if (drawable.bitmap != null) return drawable.bitmap
         }
@@ -142,7 +147,7 @@ class ShareHelper(private val context: Context, private val imageLoader: coil.Im
         val height = if (drawable.intrinsicHeight > 0) drawable.intrinsicHeight else 100
         
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(bitmap)
+        val canvas = Canvas(bitmap)
         drawable.setBounds(0, 0, canvas.width, canvas.height)
         drawable.draw(canvas)
         return bitmap

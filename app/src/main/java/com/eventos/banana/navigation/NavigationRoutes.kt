@@ -5,6 +5,7 @@ sealed class Screen(val route: String) {
     object Splash : Screen("splash")
     object Login : Screen("login")
     object Onboarding : Screen("onboarding")
+    object InterestSelection : Screen("interest_selection")
     object Verification : Screen("verification")
     object ResetPassword : Screen("reset_password") {
         const val routePattern = "reset_password?oobCode={oobCode}"
@@ -26,6 +27,9 @@ sealed class Screen(val route: String) {
     data class EventDetail(val eventId: String, val tab: Int = 0) : 
         Screen("event_detail/$eventId?tab=$tab") {
         companion object { const val routePattern = "event_detail/{eventId}?tab={tab}" }
+    }
+    data class EditEvent(val eventId: String) : Screen("edit_event/$eventId") {
+        companion object { const val routePattern = "edit_event/{eventId}" }
     }
     data class Questionnaire(val eventId: String) : Screen("questionnaire/$eventId") {
         companion object { const val routePattern = "questionnaire/{eventId}" }

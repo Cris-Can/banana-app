@@ -9,19 +9,24 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import com.eventos.banana.core.logging.AppLogger
 
 data class FriendListUiState(
     val isLoading: Boolean = false,
     val friends: List<UserProfile> = emptyList(),
     val requests: List<UserProfile> = emptyList(),
+    val sentRequests: List<UserProfile> = emptyList(),
     val suggestions: List<UserProfile> = emptyList(),
     val searchResults: List<UserProfile> = emptyList(),
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val error: String? = null
 )
 
 
@@ -37,6 +42,7 @@ class FriendListViewModel @Inject constructor(
     // Track original lists for local search
     private var allFriends: List<UserProfile> = emptyList() // This will be used for local search on all loaded friends
     private var allRequests: List<UserProfile> = emptyList()
+    private var allSentRequests: List<UserProfile> = emptyList()
     private var allSuggestions: List<UserProfile> = emptyList()
 
     // Pagination state for friends
@@ -80,70 +86,7 @@ class FriendListViewModel @Inject constructor(
     private var observeJob: Job? = null
     private var suggestionsJob: Job? = null
     private var lastGeohashPrefix: String? = null
-
-    fun loadData(currentUserId: String) {
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true) // General loading for all data
-            _isLoadingFriends.value = true 
-            try {
-                // 1. Get Current User Profile
-                val currentUser = userRepository.getUserProfile(currentUserId, forceRefresh = true)
-                if (currentUser == null) {
-                    _uiState.value = _uiState.value.copy(isLoading = false, errorMessage = "Usuario no encontrado")
-                    _isLoadingFriends.value = false
-                    return@launch
-                }
-
-                // Initialize pagination for friends
-                allFriendIds = currentUser.friends
-                allRequestReceivedIds = currentUser.friendRequestsReceived
-                allRequestSentIds = currentUser.friendRequestsSent
-
-                val friendsList = getUsersWithCache(allFriendIds.take(pageSize))
-                
-                _friends.value = friendsList
-                allFriends = friendsList
-                currentPage = 1
-                hasMoreFriends.value = pageSize < allFriendIds.size
-
-                val requestsList = getUsersWithCache(allRequestReceivedIds)
-
-                val region = currentUser.region ?: ""
-                val commune = currentUser.commune ?: ""
-
-                val suggestionsListRaw = if (commune.isNotBlank()) {
-                    userRepository.getUsersByCommune(commune, currentUserId)
-                } else if (region.isNotBlank()) {
-                    userRepository.getUsersByRegion(region, currentUserId)
-                } else {
-                    emptyList()
-                }
-
-                val friendIdsSet = allFriendIds.toSet()
-                val suggestionsList = suggestionsListRaw.filter { user ->
-                    user.uid !in friendIdsSet && 
-                    user.uid !in allRequestReceivedIds &&
-                    user.uid !in allRequestSentIds &&
-                    user.uid != currentUserId
-                }
-
-                allRequests = requestsList
-                allSuggestions = suggestionsList
-
-                _uiState.value = _uiState.value.copy(
-                    isLoading = false,
-                    friends = friendsList, // Initial page
-                    requests = requestsList,
-                    suggestions = suggestionsList
-                )
-                _isLoadingFriends.value = false
-
-            } catch (e: Exception) {
-                _uiState.value = _uiState.value.copy(isLoading = false, errorMessage = e.message)
-                _isLoadingFriends.value = false
-            }
-        }
-    }
+    private var oldSearchRadiusKm: Int = 20
 
     fun loadNextPageFriends() {
         if (_isLoadingFriends.value || !hasMoreFriends.value) return
@@ -167,7 +110,7 @@ class FriendListViewModel @Inject constructor(
                 // Update UI state with full loaded list
                 _uiState.value = _uiState.value.copy(friends = updatedList)
             } catch (e: Exception) {
-                android.util.Log.e("FriendListViewModel", "Error loading next page: ${e.message}")
+                AppLogger.e("Error loading next page: ${e.message}")
             } finally {
                 _isLoadingFriends.value = false
             }
@@ -213,7 +156,7 @@ class FriendListViewModel @Inject constructor(
                     searchResults = finalSearchResults
                 )
             } catch (e: Exception) {
-                 _uiState.value = _uiState.value.copy(isLoading = false)
+                 _uiState.value = _uiState.value.copy(isLoading = false, error = "Error al buscar usuarios")
             }
         }
     }
@@ -222,26 +165,24 @@ class FriendListViewModel @Inject constructor(
         suggestionsJob?.cancel()
         _uiState.update { it.copy(isLoading = true) }
 
-        // ── Job 1: Amigos + Solicitudes ──────────────────────────────────────────
+        // ── Job 1: Amigos + Solicitudes — fuente exclusiva: colecciones V2 ────────
         observeJob = viewModelScope.launch {
             combine(
-                userRepository.observeUserProfile(currentUserId),
                 userRepository.observeActualFriendships(currentUserId),
-                userRepository.observeActualFriendRequestsReceived(currentUserId)
-            ) { profile, actualFriends, actualRequests ->
-                profile.copy(
-                    friends = if (actualFriends.isNotEmpty()) actualFriends else profile.friends,
-                    friendRequestsReceived = if (actualRequests.isNotEmpty()) actualRequests else profile.friendRequestsReceived
-                )
+                userRepository.observeActualFriendRequestsReceived(currentUserId),
+                userRepository.observeActualFriendRequestsSent(currentUserId)
+            ) { actualFriends, actualRequestsReceived, actualRequestsSent ->
+                Triple(actualFriends, actualRequestsReceived, actualRequestsSent)
             }.distinctUntilChanged { old, new ->
-                old.friends == new.friends &&
-                old.friendRequestsReceived == new.friendRequestsReceived
-            }.collect { stableProfile ->
+                old.first == new.first &&
+                old.second == new.second &&
+                old.third == new.third
+            }.collect { (actualFriends, actualRequestsReceived, actualRequestsSent) ->
 
                 val previousFriendIds = allFriendIds.toSet()
-                allFriendIds = stableProfile.friends
-                allRequestReceivedIds = stableProfile.friendRequestsReceived
-                allRequestSentIds = stableProfile.friendRequestsSent
+                allFriendIds = actualFriends
+                allRequestReceivedIds = actualRequestsReceived
+                allRequestSentIds = actualRequestsSent
 
                 try {
                     // Carga INCREMENTAL: solo pedir los IDs que no están en cache
@@ -263,35 +204,63 @@ class FriendListViewModel @Inject constructor(
                     hasMoreFriends.value = pageSize < allFriendIds.size
 
                     allRequests = getUsersWithCache(allRequestReceivedIds)
+                    allSentRequests = getUsersWithCache(allRequestSentIds)
 
                     _uiState.update { it.copy(
                         isLoading = false,
                         friends = _friends.value,
                         requests = allRequests,
+                        sentRequests = allSentRequests,
                         suggestions = allSuggestions,
                         errorMessage = null
                     )}
                 } catch (e: Exception) {
-                    android.util.Log.e("FriendListVM", "Error en sincronización amigos", e)
+                    AppLogger.e(e, "Error en sincronización amigos")
                     _uiState.update { it.copy(isLoading = false) }
                 }
             }
         }
 
-        // ── Job 2: Sugerencias — solo cuando cambia el geohash ───────────────────
+        // ── Job 2: Sugerencias — se refresca al cambiar perfil propio O cada 5 min ──
+        val suggestionsRefreshIntervalMs = 5 * 60 * 1000L // 5 minutos
         suggestionsJob = viewModelScope.launch {
-            userRepository.observeUserProfile(currentUserId)
-                .distinctUntilChanged { old, new ->
-                    val oldPrecision = GeohashUtils.getPrecisionForRadius(old.searchRadiusKm)
-                    val newPrecision = GeohashUtils.getPrecisionForRadius(new.searchRadiusKm)
-                    old.geohash?.take(newPrecision) == new.geohash?.take(newPrecision) &&
-                    old.blockedUsers == new.blockedUsers
+            val periodicTicker = flow {
+                emit(false) // Emite inmediatamente para no bloquear la carga inicial
+                while (true) {
+                    delay(suggestionsRefreshIntervalMs)
+                    emit(true)
                 }
-                .collect { profile ->
+            }
+
+            val profileFlow = userRepository.observeUserProfile(currentUserId)
+                .distinctUntilChanged { old, new ->
+                    old.geohash?.take(GeohashUtils.getPrecisionForRadius(old.searchRadiusKm)) ==
+                        new.geohash?.take(GeohashUtils.getPrecisionForRadius(new.searchRadiusKm)) &&
+                    old.blockedUsers == new.blockedUsers &&
+                    old.isProfileVisible == new.isProfileVisible &&
+                    old.searchRadiusKm == new.searchRadiusKm
+                }
+
+            combine(profileFlow, periodicTicker) { profile, isPeriodic ->
+                Pair(profile, isPeriodic)
+            }.collect { (profile, isPeriodic) ->
                     val radiusPrecision = GeohashUtils.getPrecisionForRadius(profile.searchRadiusKm)
+                    val currentLat = profile.latitude
+                    val currentLng = profile.longitude
                     val geohashPrefix = profile.geohash?.take(radiusPrecision)
-                    if (geohashPrefix == lastGeohashPrefix && allSuggestions.isNotEmpty()) return@collect
+                    if (!profile.isProfileVisible) {
+                        allSuggestions = emptyList()
+                        lastGeohashPrefix = geohashPrefix
+                        oldSearchRadiusKm = profile.searchRadiusKm
+                        _uiState.update { it.copy(suggestions = emptyList()) }
+                        return@collect
+                    }
+
+                    // Solo saltar en cambios de perfil irrelevantes (NO en refresh periódico)
+                    if (!isPeriodic && geohashPrefix == lastGeohashPrefix && allSuggestions.isNotEmpty() &&
+                        oldSearchRadiusKm == profile.searchRadiusKm) return@collect
                     lastGeohashPrefix = geohashPrefix
+                    oldSearchRadiusKm = profile.searchRadiusKm
 
                     try {
                         val geohash = profile.geohash ?: ""
@@ -317,26 +286,47 @@ class FriendListViewModel @Inject constructor(
                             it.uid !in friendSet &&
                             it.uid !in requestSentSet &&
                             it.uid !in requestReceivedSet &&
-                            it.uid !in blockedSet
+                            it.uid !in blockedSet &&
+                            it.isProfileVisible &&
+                            (currentLat == null || currentLng == null ||
+                                it.latitude == null || it.longitude == null ||
+                                GeohashUtils.haversineKm(currentLat, currentLng, it.latitude, it.longitude) <= profile.searchRadiusKm)
                         }
 
-                        val persistentSuggestions = allSuggestions.filter {
-                            it.uid !in friendSet &&
-                            it.uid !in requestSentSet &&
-                            it.uid !in requestReceivedSet &&
-                            it.uid !in blockedSet
-                        }
-                        val existingIds = persistentSuggestions.map { it.uid }.toSet()
-                        val uniqueNewOnes = newSuggestions.filter { it.uid !in existingIds }
+                        val freshMap = rawSuggestions.associateBy { it.uid }
+                        val persistentSuggestions = allSuggestions
+                            .mapNotNull { freshMap[it.uid] }
+                            .filter {
+                                it.uid !in friendSet &&
+                                it.uid !in requestSentSet &&
+                                it.uid !in requestReceivedSet &&
+                                it.uid !in blockedSet &&
+                                it.isProfileVisible
+                            }
+                        val persistentIds = persistentSuggestions.map { it.uid }.toSet()
+                        val uniqueNewOnes = newSuggestions.filter { it.uid !in persistentIds }
                         allSuggestions = persistentSuggestions + uniqueNewOnes
 
                         _uiState.update { it.copy(suggestions = allSuggestions) }
                     } catch (e: Exception) {
-                        android.util.Log.e("FriendListVM", "Error en sugerencias", e)
+                        AppLogger.e(e, "Error en sugerencias")
                     }
                 }
         } // end suggestionsJob launch
     } // end observeData
+
+    fun clearSuggestions() {
+        suggestionsJob?.cancel()
+        allSuggestions = emptyList()
+        _uiState.update { it.copy(suggestions = emptyList()) }
+    }
+
+    fun reloadSuggestions(currentUserId: String) {
+        suggestionsJob?.cancel()
+        allSuggestions = emptyList()
+        _uiState.update { it.copy(suggestions = emptyList()) }
+        observeData(currentUserId)
+    }
 
     fun acceptRequest(currentUserId: String, requesterUid: String) {
         viewModelScope.launch {
@@ -344,6 +334,28 @@ class FriendListViewModel @Inject constructor(
             if (result.isSuccess) {
                 // Forzar observación inmediata para mitigar delay de Firestore
                 observeData(currentUserId)
+            }
+        }
+    }
+
+    fun rejectRequest(currentUserId: String, requesterUid: String) {
+        viewModelScope.launch {
+            val result = userRepository.rejectFriendRequest(requesterUid)
+            if (result.isSuccess) {
+                observeData(currentUserId)
+            } else {
+                _uiState.update { it.copy(errorMessage = "Error al rechazar solicitud") }
+            }
+        }
+    }
+
+    fun cancelSentRequest(currentUserId: String, targetUid: String) {
+        viewModelScope.launch {
+            val result = userRepository.cancelFriendRequest(targetUid)
+            if (result.isSuccess) {
+                observeData(currentUserId)
+            } else {
+                _uiState.update { it.copy(errorMessage = "Error al cancelar solicitud") }
             }
         }
     }

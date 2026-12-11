@@ -20,6 +20,7 @@ import com.eventos.banana.domain.model.EventStatus
 fun EventDetailActionButtons(
     event: Event,
     isCreator: Boolean,
+    isOrganizer: Boolean,
     isApproved: Boolean,
     isPending: Boolean,
     isRejected: Boolean,
@@ -30,8 +31,8 @@ fun EventDetailActionButtons(
     modifier: Modifier = Modifier
 ) {
     androidx.compose.foundation.layout.Column(modifier = modifier) {
-        // ACCIONES USUARIO (NO CREADOR)
-        if (!isCreator) {
+        // ACCIONES USUARIO (NO ORGANIZADOR)
+        if (!isOrganizer) {
             when {
                 event.status == EventStatus.CANCELLED ->
                     DisabledButton(stringResource(com.eventos.banana.R.string.event_detail_event_cancelled))
@@ -60,8 +61,8 @@ fun EventDetailActionButtons(
             }
         }
 
-        // ACCIONES CREADOR
-        if (isCreator) {
+        // ACCIONES ORGANIZADOR (creador o co-organizador)
+        if (isOrganizer) {
             Spacer(Modifier.height(8.dp))
 
             Button(

@@ -319,7 +319,7 @@
   <span class="hero-emoji">🍌</span>
   <h1>+panoramas – <span>Privacidad &amp; Términos</span></h1>
   <p class="hero-sub">Privacy Policy &amp; Terms of Service</p>
-  <span class="badge-updated">Última actualización / Last updated: 21/05/2026</span>
+  <span class="badge-updated">Última actualización / Last updated: 23/07/2026</span>
 </div>
 
 <!-- ════════════════════════ SPANISH SECTION ════════════════════════ -->
@@ -371,15 +371,15 @@
       <ul>
         <li><strong>Datos de cuenta:</strong> email, nickname, fecha de nacimiento, edad</li>
         <li><strong>Datos de ubicación:</strong> coordenadas GPS (latitud, longitud), geohash, región, comuna, país</li>
-        <li><strong>Datos biométricos:</strong> email/contraseña almacenados en almacenamiento encriptado (AES-256-GCM) <em>solo si el usuario activa el login biométrico</em></li>
+        <li><strong>Datos biométricos:</strong> email y token de re-autenticación (no contraseña) almacenados en almacenamiento encriptado (AES-256-GCM) <em>solo si el usuario activa el login biométrico</em>. El token expira automáticamente a los 30 días.</li>
         <li><strong>Fotos e imágenes:</strong> foto de perfil, foto de portada, fotos de galería</li>
         <li><strong>Documentos de identidad:</strong> foto frontal de cédula de identidad (solo para verificación +18, revisada por administradores)</li>
         <li><strong>Mensajes:</strong> contenido de texto, mensajes de audio, reacciones, historial de ediciones</li>
         <li><strong>Datos de eventos:</strong> títulos, descripciones, ubicaciones, fechas, listas de participantes</li>
-        <li><strong>Datos sociales:</strong> lista de amigos, solicitudes de amistad, usuarios bloqueados</li>
-        <li><strong>Calificaciones:</strong> puntuaciones (1–5), comentarios, registros de asistencia a eventos</li>
+        <li><strong>Datos sociales:</strong> lista de amigos, solicitudes de amistad, usuarios bloqueados, eventos guardados, co-organizadores de eventos</li>
+        <li><strong>Calificaciones:</strong> puntuaciones (1–5), comentarios, registros de asistencia a eventos, créditos de calificación, historial de calificaciones recibidas y otorgadas, IDs de calificaciones reveladas</li>
         <li><strong>Datos del dispositivo:</strong> token FCM (notificaciones push), ID de publicidad (AdMob), modelo de dispositivo (Crashlytics)</li>
-        <li><strong>Compras:</strong> tokens de compra validados contra Google Play, tipo de suscripción</li>
+        <li><strong>Compras:</strong> tokens de compra validados contra Google Play, tipo de suscripción, estado de Gold/Premium, fuente de Gold (compra, fundador, tester)</li>
       </ul>
     </div>
 
@@ -403,8 +403,11 @@
         <li>Enviar notificaciones push sobre eventos y mensajes</li>
         <li>Mostrar anuncios de video recompensado (AdMob)</li>
         <li>Procesar compras in-app y suscripciones</li>
+        <li>Gestionar sistema de calificaciones (créditos, anonimización, revelación)</li>
+        <li>Gestionar estado Gold/Premium y beneficios asociados</li>
+        <li>Gestionar co-organizadores de eventos</li>
         <li>Mejorar la app mediante analytics y reportes de errores</li>
-        <li>Moderar contenido y prevenir abusos (reportes, bloqueos)</li>
+        <li>Moderar contenido y prevenir abusos (reportes, bloqueos, filtrado de contenido tóxico)</li>
         <li>Cumplir con obligaciones legales</li>
       </ul>
     </div>
@@ -425,6 +428,7 @@
         <li><strong>Google Maps Platform:</strong> Google Maps SDK, Places API</li>
         <li><strong>Google Play Billing:</strong> Procesamiento de pagos y suscripciones</li>
         <li><strong>Google AdMob:</strong> Anuncios publicitarios</li>
+        <li><strong>Firebase Cloud Functions:</strong> Validación de compras, eliminación de cuentas, gestión de calificaciones, verificación de email, administración de usuarios</li>
       </ul>
       <div class="callout callout-success">
         <strong>✅ Compromiso</strong>
@@ -444,6 +448,8 @@
         <li><strong>Eventos:</strong> hasta que el creador los elimine o expire el evento</li>
         <li><strong>Mensajes:</strong> hasta que el usuario elimine la conversación</li>
         <li><strong>Documentos de identidad:</strong> hasta completar la verificación (+90 días como respaldo)</li>
+        <li><strong>Créditos de calificación:</strong> se eliminan al borrar la cuenta</li>
+        <li><strong>Estado Gold/Premium:</strong> se eliminan al borrar la cuenta</li>
         <li><strong>Analytics:</strong> 14 meses (Firebase Analytics)</li>
         <li><strong>Crash reports:</strong> 90 días (Crashlytics)</li>
         <li><strong>Sesión:</strong> mientras el usuario esté autenticado</li>
@@ -473,11 +479,16 @@
         <li>Firebase Security Rules (Firestore + Storage) restringen el acceso a datos</li>
         <li>Firebase App Check (Play Integrity) verifica dispositivos legítimos</li>
         <li>Rate limiting del lado del servidor para prevenir abusos</li>
-        <li>EncryptedSharedPreferences (AES-256-GCM) para datos biométricos</li>
+        <li>EncryptedSharedPreferences (AES-256-GCM) para tokens biométricos</li>
         <li>Validación server-side de compras in-app</li>
         <li>Validación de fortaleza de contraseñas</li>
+        <li>Filtrado de contenido tóxico en nombres de usuario y eventos</li>
         <li>Documentos de identidad solo accesibles por el usuario y administradores</li>
         <li>Ubicaciones exactas de eventos privados ofuscadas (±3.3 km)</li>
+        <li>Custom Claims de administrador para control de acceso a funciones privilegiadas</li>
+        <li>Campos protegidos en Firestore que solo Cloud Functions pueden modificar</li>
+        <li>Pre-commit hook que impide subir archivos sensibles (keystores, secretos)</li>
+        <li>Eliminación completa de cuenta con tutti los datos Firestore y Storage</li>
       </ul>
     </div>
 
@@ -504,7 +515,8 @@
         <li>Ve a Perfil → Configuración</li>
         <li>Presiona "Eliminar cuenta"</li>
         <li>Confirma la eliminación</li>
-        <li>Tu cuenta de autenticación será eliminada inmediatamente</li>
+        <li>Todos tus datos (perfil, eventos, mensajes, fotos, calificaciones) serán eliminados permanentemente de nuestros servidores</li>
+        <li>Tu cuenta de autenticación será eliminada</li>
       </ol>
       
       <p style="margin-top: 12px;"><strong>Opción 2 — Solicitud por correo electrónico:</strong></p>
@@ -597,6 +609,8 @@
         <li>Intentar vulnerar la seguridad de la app o acceso no autorizado</li>
         <li>Usar bots, scrapers u otros medios automatizados</li>
         <li>Crear múltiples cuentas para evadir restricciones</li>
+        <li>Manipular el sistema de calificaciones (calificaciones falsas, auto-calificación)</li>
+        <li>Abusar del sistema de co-organizadores para evadir restricciones de eventos</li>
       </ul>
     </div>
 
@@ -748,15 +762,15 @@
       <ul>
         <li><strong>Account data:</strong> email, nickname, date of birth, age</li>
         <li><strong>Location data:</strong> GPS coordinates (latitude, longitude), geohash, region, district, country</li>
-        <li><strong>Biometric data:</strong> email/password stored in encrypted storage (AES-256-GCM) <em>only if the user enables biometric login</em></li>
+        <li><strong>Biometric data:</strong> email and re-authentication token (not password) stored in encrypted storage (AES-256-GCM) <em>only if the user enables biometric login</em>. The token expires automatically after 30 days.</li>
         <li><strong>Photos and images:</strong> profile photo, cover photo, gallery photos</li>
         <li><strong>Identity documents:</strong> front photo of national ID card (only for +18 verification, reviewed by administrators)</li>
         <li><strong>Messages:</strong> text content, voice messages, reactions, edit history</li>
         <li><strong>Event data:</strong> titles, descriptions, locations, dates, participant lists</li>
-        <li><strong>Social data:</strong> friend list, friend requests, blocked users</li>
-        <li><strong>Ratings:</strong> scores (1–5), comments, event attendance records</li>
+        <li><strong>Social data:</strong> friend list, friend requests, blocked users, saved events, event co-organizers</li>
+        <li><strong>Ratings:</strong> scores (1–5), comments, event attendance records, rating credits, history of ratings received and given, revealed rating IDs</li>
         <li><strong>Device data:</strong> FCM token (push notifications), advertising ID (AdMob), device model (Crashlytics)</li>
-        <li><strong>Purchases:</strong> purchase tokens validated against Google Play, subscription type</li>
+        <li><strong>Purchases:</strong> purchase tokens validated against Google Play, subscription type, Gold/Premium status, Gold source (purchase, founder, tester)</li>
       </ul>
     </div>
 
@@ -780,8 +794,11 @@
         <li>Send push notifications about events and messages</li>
         <li>Display rewarded video ads (AdMob)</li>
         <li>Process in-app purchases and subscriptions</li>
+        <li>Manage rating system (credits, anonymization, reveal)</li>
+        <li>Manage Gold/Premium status and associated benefits</li>
+        <li>Manage event co-organizers</li>
         <li>Improve the app through analytics and error reporting</li>
-        <li>Moderate content and prevent abuse (reports, blocks)</li>
+        <li>Moderate content and prevent abuse (reports, blocks, toxic content filtering)</li>
         <li>Comply with legal obligations</li>
       </ul>
     </div>
@@ -802,6 +819,7 @@
         <li><strong>Google Maps Platform:</strong> Google Maps SDK, Places API</li>
         <li><strong>Google Play Billing:</strong> Payment and subscription processing</li>
         <li><strong>Google AdMob:</strong> Advertising</li>
+        <li><strong>Firebase Cloud Functions:</strong> Purchase validation, account deletion, rating management, email verification, user administration</li>
       </ul>
       <div class="callout callout-success">
         <strong>✅ Our commitment</strong>
@@ -821,6 +839,8 @@
         <li><strong>Events:</strong> until the creator deletes them or the event expires</li>
         <li><strong>Messages:</strong> until the user deletes the conversation</li>
         <li><strong>Identity documents:</strong> until verification is complete (+90 days as backup)</li>
+        <li><strong>Rating credits:</strong> deleted when account is deleted</li>
+        <li><strong>Gold/Premium status:</strong> deleted when account is deleted</li>
         <li><strong>Analytics:</strong> 14 months (Firebase Analytics)</li>
         <li><strong>Crash reports:</strong> 90 days (Crashlytics)</li>
         <li><strong>Session:</strong> while the user is authenticated</li>
@@ -840,7 +860,7 @@
       </ul>
       <div class="callout callout-info">
         <strong>📩 How to exercise your rights</strong>
-        Contact us at: <span class="placeholder">[developer email]</span>
+        Contact us at: <span class="placeholder">ideality.can@gmail.com</span>
       </div>
     </div>
 
@@ -850,11 +870,16 @@
         <li>Firebase Security Rules (Firestore + Storage) restrict data access</li>
         <li>Firebase App Check (Play Integrity) verifies legitimate devices</li>
         <li>Server-side rate limiting to prevent abuse</li>
-        <li>EncryptedSharedPreferences (AES-256-GCM) for biometric data</li>
+        <li>EncryptedSharedPreferences (AES-256-GCM) for biometric tokens</li>
         <li>Server-side validation of in-app purchases</li>
         <li>Password strength validation</li>
+        <li>Toxic content filtering in usernames and events</li>
         <li>Identity documents accessible only by the user and administrators</li>
         <li>Exact locations of private events obfuscated (±3.3 km)</li>
+        <li>Admin Custom Claims for privileged function access control</li>
+        <li>Protected fields in Firestore that only Cloud Functions can modify</li>
+        <li>Pre-commit hook preventing sensitive files (keystores, secrets) from being committed</li>
+        <li>Complete account deletion with all Firestore and Storage data</li>
       </ul>
     </div>
 
@@ -881,9 +906,9 @@
         <li>Go to Profile → Settings</li>
         <li>Press "Delete account"</li>
         <li>Confirm deletion</li>
-        <li>Your authentication account will be deleted immediately</li>
+        <li>All your data (profile, events, messages, photos, ratings) will be permanently deleted from our servers</li>
+        <li>Your authentication account will be deleted</li>
       </ol>
-      <p><em>Note: This currently deletes your login but does NOT automatically delete your Firestore data (profile, events, messages, photos). For complete data deletion, use Option 2.</em></p>
       
       <p style="margin-top: 12px;"><strong>Option 2 — Email request:</strong></p>
       <p>Send an email to ideality.can@gmail.com with subject "ACCOUNT DELETION REQUEST" including:</p>
@@ -975,6 +1000,8 @@
         <li>Attempt to breach app security or gain unauthorized access</li>
         <li>Use bots, scrapers, or other automated means</li>
         <li>Create multiple accounts to evade restrictions</li>
+        <li>Manipulate the rating system (fake ratings, self-rating)</li>
+        <li>Abuse the co-organizer system to evade event restrictions</li>
       </ul>
     </div>
 
@@ -1065,7 +1092,7 @@
       <h3>2.15 Contact</h3>
       <p>For questions about this policy or to exercise your rights:</p>
       <ul>
-        <li><strong>Email:</strong> <span class="placeholder">[developer email]</span></li>
+        <li><strong>Email:</strong> <span class="placeholder">ideality.can@gmail.com</span></li>
         <li><strong>App:</strong> +panoramas → Profile → Settings</li>
       </ul>
     </div>
@@ -1076,7 +1103,7 @@
 
 <!-- ═══════════════════════════ FOOTER ═══════════════════════════ -->
 <footer>
-  <p>🍌 <strong>+panoramas</strong> &nbsp;·&nbsp; <span class="placeholder">[Nombre del desarrollador]</span></p>
+  <p>🍌 <strong>+panoramas</strong> &nbsp;·&nbsp; <span class="placeholder">Cristian Cantillana</span></p>
   <p style="margin-top:8px;">
     <a href="#es">Español</a> &nbsp;·&nbsp; <a href="#en">English</a> &nbsp;·&nbsp; <a href="/">Inicio / Home</a>
   </p>

@@ -9,9 +9,28 @@ service cloud.firestore {
     function isCreator(event) {
       return isSignedIn() && request.auth.uid == event.creatorId;
     }
-    // Campos que NADIE puede editar desde el cliente (solo Cloud Functions con admin SDK)
+    // Campos que NADIE puede editar desde el cliente en updates (solo Cloud Functions con admin SDK)
     function protectedFields() {
-      return ['admin', 'isFounder', 'isGold', 'subscriptionType', 'eventsRequestedCount', 'ratingSum', 'ratingCount', 'isVerified', 'isBoosted', 'boostExpiry', 'boostUntil', 'boostedAt', 'boostedBy', 'identityVerified'];
+      return [
+        // Roles y suscripcion
+        'admin', 'isFounder', 'isGold', 'subscriptionType',
+        'subscriptionExpiry', 'subscriptionState', 'subscriptionAutoRenewing',
+        'goldSource', 'goldPurchaseToken', 'goldUpdatedAt', 'googlePlayValidated',
+        'founderNumber',
+        // Puntuaciones y rankings
+        'ratingSum', 'ratingCount', 'score', 'averageScore',
+        'ratingStreak', 'lastRatingWeek',
+        // Verificacion (Cloud Function syncEmailVerificationOnSignIn es la fuente de verdad)
+        'identityVerified', 'emailVerifiedAt',
+        // Boost
+        'isBoosted', 'boostExpiry', 'boostUntil', 'boostedAt', 'boostedBy',
+        // Moderacion
+        'shadowBanned', 'shadowBannedAt',
+        // Contadores sociales (solo Cloud Functions)
+        'friendCount', 'pendingRequestsSentCount', 'pendingRequestsReceivedCount',
+        // Perfil (solo Cloud Functions)
+        'profileViews', 'recentViewers'
+      ];
     }
     
     // --- EVENTOS ---
@@ -24,13 +43,35 @@ service cloud.firestore {
       allow update: if isCreator(resource.data) 
                     || (isSignedIn() 
                         && request.resource.data.diff(resource.data).affectedKeys()
-                            .hasOnly(['pendingRequests']));
+                            .hasOnly(['pendingRequests']))
+                    || (isSignedIn() 
+                        && request.resource.data.diff(resource.data).affectedKeys()
+                            .hasOnly(['approvedParticipants'])
+                        && request.auth.uid in request.resource.data.approvedParticipants)
+                    // Co-organizadores: gestionar participantes, descripción, estado
+                    || (isSignedIn()
+                        && request.auth.uid in resource.data.collaborators
+                        && request.resource.data.diff(resource.data).affectedKeys()
+                            .hasOnly(['approvedParticipants', 'pendingRequests', 'description', 'status']))
+                    // Aceptar invitación de co-organizador
+                    || (isSignedIn()
+                        && request.auth.uid in resource.data.pendingCollaboratorInvites
+                        && request.resource.data.diff(resource.data).affectedKeys()
+                            .hasOnly(['collaborators', 'pendingCollaboratorInvites']));
                     
       allow delete: if isCreator(resource.data);
       
       match /feed/{postId} {
-        allow read, write: if isSignedIn() && (
+        allow read: if isSignedIn() && (
           request.auth.uid in get(/databases/$(database)/documents/events/$(eventId)).data.approvedParticipants ||
+          request.auth.uid == get(/databases/$(database)/documents/events/$(eventId)).data.creatorId
+        );
+        allow create: if isSignedIn() && (
+          request.auth.uid in get(/databases/$(database)/documents/events/$(eventId)).data.approvedParticipants ||
+          request.auth.uid == get(/databases/$(database)/documents/events/$(eventId)).data.creatorId
+        );
+        allow update, delete: if isSignedIn() && (
+          request.auth.uid == resource.data.userId ||
           request.auth.uid == get(/databases/$(database)/documents/events/$(eventId)).data.creatorId
         );
       }
@@ -45,7 +86,11 @@ service cloud.firestore {
     // --- USUARIOS ---
     match /users/{userId} {
       allow read: if isSignedIn();
-      allow create: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn() 
+                    && request.auth.uid == userId
+                    && request.resource.data.admin == false
+                    && request.resource.data.isGold == false
+                    && request.resource.data.subscriptionType == 'none';
       
       allow update: if isSignedIn() && request.auth.uid == userId
                     && !request.resource.data.diff(resource.data).affectedKeys()
@@ -57,7 +102,10 @@ service cloud.firestore {
       
       match /profile_views/{visitorId} {
         allow read: if isSignedIn() && request.auth.uid == userId;
-        allow write: if isSignedIn() && request.auth.uid == visitorId;
+        allow write: if isSignedIn() && (
+          request.auth.uid == visitorId ||
+          request.auth.uid == userId
+        );
       }
     }
 
@@ -65,12 +113,6 @@ service cloud.firestore {
     match /notifications/{id} {
       allow read, update, delete: if isSignedIn() && request.auth.uid == resource.data.userId;
       allow create: if isSignedIn() && request.resource.data.fromUserId == request.auth.uid; 
-    }
-
-    // --- ATTENDANCE RECORDS (Stats) ---
-    match /attendanceRecords/{recordId} {
-      allow read: if isSignedIn();
-      allow create, update: if isSignedIn() && request.resource.data.userId == request.auth.uid;
     }
 
     // --- CONVERSACIONES (Chats) ---
@@ -84,11 +126,9 @@ service cloud.firestore {
         allow read: if isSignedIn() && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants;
         allow create: if isSignedIn() && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants;
         allow update: if isSignedIn() 
-                && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants
-                && request.auth.uid == request.resource.data.senderId;
+                && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants;
         allow delete: if isSignedIn() 
-                && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants
-                && request.auth.uid == resource.data.senderId;
+                && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants;
       }
     } 
 
@@ -105,7 +145,8 @@ service cloud.firestore {
     // --- REPORTES ---
     match /reports/{reportId} {
       allow create: if isSignedIn() && request.resource.data.reporterId == request.auth.uid;
-      allow read, update: if false;
+      allow read, update: if isSignedIn()
+                          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.admin == true;
     }
 
     // --- CONFIG GLOBAL (Stats User Count) ---
@@ -114,7 +155,18 @@ service cloud.firestore {
       allow update, create: if false;
     }
 
-    // --- CÓDIGOS DE INVITACIÓN ---
+    // --- FLAGS DE ADMINISTRACION (solo Admin SDK) ---
+    match /admin_flags/{flagId} {
+      allow read, write: if false;
+    }
+
+    // --- CAMPANAS DE MARKETING (solo Admin SDK) ---
+    match /campaigns/{campaignId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if false;
+    }
+
+    // --- CODIGOS DE INVITACION ---
     match /invitation_codes/{codeId} {
       allow create, read: if isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.admin == true;
     }
@@ -144,7 +196,11 @@ service cloud.firestore {
         request.resource.data.userId1 == request.auth.uid ||
         request.resource.data.userId2 == request.auth.uid
       );
-      allow update, delete: if false;
+      allow update: if isSignedIn() && (
+        request.auth.uid == resource.data.userId1 ||
+        request.auth.uid == resource.data.userId2
+      ) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['confirmedByCreator']);
+      allow delete: if false;
     }
 
     // --- RATING SKIPS ---

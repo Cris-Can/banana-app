@@ -3,10 +3,11 @@ package com.eventos.banana.util
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.eventos.banana.core.logging.AppLogger
 import java.io.IOException
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 
@@ -42,16 +43,16 @@ object NetworkUtils {
                 socket.connect(socketAddress, timeoutMs)
                 socket.close()
 
-                val dnsCheck = java.net.InetAddress.getByName("google.com")
+                val dnsCheck = InetAddress.getByName("google.com")
                 if (dnsCheck.address.isNotEmpty()) {
-                    Log.d("NetworkUtils", "Conectividad real confirmada")
+                    AppLogger.d("Conectividad real confirmada")
                     true
                 } else {
-                    Log.e("NetworkUtils", "DNS vacío")
+                    AppLogger.e("DNS vacío")
                     false
                 }
             } catch (e: IOException) {
-                Log.e("NetworkUtils", "Ping/DNS falló", e)
+                AppLogger.e(e, "Ping/DNS falló")
                 false
             }
         }

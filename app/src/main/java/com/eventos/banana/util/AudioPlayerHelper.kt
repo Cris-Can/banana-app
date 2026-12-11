@@ -3,8 +3,7 @@ package com.eventos.banana.util
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.eventos.banana.core.logging.AppLogger
 import java.io.File
 import java.net.URL
 
@@ -43,8 +42,7 @@ class AudioPlayerHelper(private val context: Context) {
                     onComplete()
                 }
                 setOnErrorListener { _, what, extra ->
-                    android.util.Log.e("AudioPlayer", "Error: what=$what extra=$extra")
-                    // Si cache corrupto, borrar y reintentar desde URL
+                    AppLogger.e("AudioPlayer error: what=%d extra=%d", what, extra)
                     if (cachedFile.exists()) {
                         cachedFile.delete()
                     }
@@ -55,7 +53,7 @@ class AudioPlayerHelper(private val context: Context) {
                 prepareAsync()
             }
         } catch (e: Exception) {
-            android.util.Log.e("AudioPlayer", "Error setting data source", e)
+            AppLogger.e(e, "Error setting data source")
             stopAudio()
             onComplete()
         }
@@ -65,7 +63,9 @@ class AudioPlayerHelper(private val context: Context) {
         mediaPlayer?.apply {
             try {
                 if (isPlaying) stop()
-            } catch (e: Exception) {}
+            } catch (e: Exception) {
+                AppLogger.e(e, "AudioPlayerHelper: error stopping media player")
+            }
             release()
         }
         mediaPlayer = null
@@ -88,12 +88,12 @@ class AudioPlayerHelper(private val context: Context) {
                 val bytes = URL(url).readBytes()
                 cachedFile.writeBytes(bytes)
             } catch (e: Exception) {
-                // Cache falla silenciosamente, no afecta reproducción
+                AppLogger.w(e, "AudioPlayerHelper: cache download failed for url=$url (non-critical)")
             }
         }.start()
     }
 
-    /** Limpiar cache de audios viejos (> 7 días) */
+    /** Limpiar cache de audios viejos (> 7 d�as) */
     fun cleanOldCache() {
         val sevenDaysMs = 7 * 24 * 60 * 60 * 1000L
         val now = System.currentTimeMillis()

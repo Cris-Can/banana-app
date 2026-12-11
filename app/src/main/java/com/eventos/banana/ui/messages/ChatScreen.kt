@@ -17,23 +17,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.style.TextOverflow
 import com.eventos.banana.domain.model.Message
-import com.eventos.banana.util.AudioRecorderHelper
-import com.eventos.banana.util.AudioPlayerHelper
-import com.eventos.banana.R
-import com.eventos.banana.ui.messages.ChatViewModel
 import com.eventos.banana.ui.components.WaveformVisualizer
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import com.eventos.banana.core.logging.AppLogger
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PlayArrow
 import com.eventos.banana.domain.model.ConversationTheme
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
@@ -94,17 +85,17 @@ fun ChatScreen(
     // 🎨 Resolve Theme Color
     val activeColor = remember(chatTheme.primaryColor) {
         chatTheme.primaryColor?.let {
-            try { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(it)) } catch(e: Exception) { null }
+            try { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(it)) } catch(e: Exception) { AppLogger.w(e, "Invalid primaryColor"); null }
         }
     }
     val secondaryColor = remember(chatTheme.secondaryColor) {
         chatTheme.secondaryColor?.let {
-            try { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(it)) } catch(e: Exception) { null }
+            try { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(it)) } catch(e: Exception) { AppLogger.w(e, "Invalid secondaryColor"); null }
         }
     }
     val bgColor = remember(chatTheme.backgroundColor) {
         chatTheme.backgroundColor?.let {
-            try { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(it)) } catch(e: Exception) { null }
+            try { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(it)) } catch(e: Exception) { AppLogger.w(e, "Invalid backgroundColor"); null }
         }
     }
     
@@ -639,13 +630,9 @@ fun ChatScreen(
                                 // ✈️ Botón de enviar texto
                                 IconButton(
                                     onClick = {
-                                        if (com.eventos.banana.util.TextSafetyUtils.containsToxicContent(messageText)) {
-                                            android.widget.Toast.makeText(context, "⚠️ Mensaje bloqueado", android.widget.Toast.LENGTH_SHORT).show()
-                                        } else {
-                                            onSendMessage(messageText, replyingTo?.id)
-                                            replyingTo = null
-                                            messageText = ""
-                                        }
+                                        onSendMessage(messageText, replyingTo?.id)
+                                        replyingTo = null
+                                        messageText = ""
                                     }
                                 ) {
                                     Icon(Icons.AutoMirrored.Filled.Send, "Enviar", tint = activeColor ?: MaterialTheme.colorScheme.primary)

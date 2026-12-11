@@ -45,7 +45,7 @@ export const scheduledCheckExternalSources = onSchedule(
         let newCount = 0;
 
         for (const scraped of scrapedEvents) {
-          const needsEnrichment = !scraped.title || !scraped.startAt || !scraped.location || !scraped.category || scraped.category === "OTRO";
+          const needsEnrichment = !scraped.title || !scraped.description || scraped.description.length < 50 || !scraped.startAt || !scraped.location || !scraped.category || scraped.category === "OTRO";
           if (needsEnrichment) {
             const html = await fetchWithTimeout(source.url, 15000);
             if (html) {
@@ -122,7 +122,7 @@ export const runSchedulerNow = onCall({ secrets: [geminiApiKey, groqApiKey] }, a
 
       for (const scraped of scrapedEvents) {
         // Nivel 4: IA enrichment for missing critical fields
-        const needsEnrichment = !scraped.title || !scraped.startAt || !scraped.location;
+        const needsEnrichment = !scraped.title || !scraped.description || scraped.description.length < 50 || !scraped.startAt || !scraped.location;
         if (needsEnrichment) {
           const html = await fetchWithTimeout(source.url, 15000);
           if (html) {

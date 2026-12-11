@@ -18,10 +18,12 @@ import com.eventos.banana.domain.model.ExactLocation
 import com.eventos.banana.ui.admin.AdminDashboardViewModel
 import com.eventos.banana.ui.admin.ExternalEventsViewModel
 import com.eventos.banana.ui.admin.AdminToolsViewModel
+import com.eventos.banana.ui.notifications.NotificationViewModel
 
 fun NavGraphBuilder.profileGraph(
     navController: NavController,
     sessionViewModel: SessionViewModel,
+    notificationViewModel: NotificationViewModel,
     sharedPreferences: android.content.SharedPreferences,
     onThemeChanged: (String) -> Unit
 ) {
@@ -131,7 +133,7 @@ fun NavGraphBuilder.profileGraph(
                 profileViewModel.changePassword(currentPassword, newPassword, callback)
             },
             onVerifyEmail = { sessionViewModel.sendEmailVerification() },
-            isEmailVerified = sessionViewModel.isEmailVerified,
+            isEmailVerified = sessionViewModel.isEmailVerified.value,
             onUpdateLocation = { uid, region, commune, country, lat, lng ->
                 if (lat != null && lng != null) {
                     profileViewModel.updateLocationFromDevice(uid, region, commune, country, lat, lng)
@@ -139,9 +141,9 @@ fun NavGraphBuilder.profileGraph(
                     profileViewModel.updateLocation(uid, region, commune, country)
                 }
             },
-            onUpdateNotifyCommune = { enabled, region, commune ->
+            onUpdateNotifyCommune = { enabled, _, _ ->
                 profileUiState.profile?.uid?.let { uid ->
-                    profileViewModel.updateNotifyEventsByCommune(uid, enabled, region, commune)
+                    profileViewModel.updateNotifyEventsByCommune(uid, enabled)
                 }
             },
             onToggleCategorySubscription = { topic, isEnabled ->
@@ -156,6 +158,17 @@ fun NavGraphBuilder.profileGraph(
             },
             onNavigateToIcons = { navController.navigate(Screen.AppIcons.route) },
             onNavigateToBlockedUsers = { navController.navigate(Screen.BlockedUsers.route) },
+            onUpdateProfileVisibility = { visible ->
+                sessionViewModel.currentUserId()?.let { uid ->
+                    profileViewModel.updateProfileVisibility(uid, visible)
+                }
+                sessionViewModel.setProfileVisibility(visible)
+            },
+            onUpdateNotificationRetention = { days ->
+                sessionViewModel.currentUserId()?.let { uid ->
+                    profileViewModel.updateNotificationRetentionDays(uid, days)
+                }
+            },
             profileUiState = profileViewModelCallbackUiState,
             locationMessage = sessionViewModel.locationUpdateMessage.collectAsState().value,
             onClearLocationMessage = { sessionViewModel.clearLocationMessage() }
@@ -166,6 +179,7 @@ fun NavGraphBuilder.profileGraph(
     composable(Screen.BlockedUsers.route) {
         BlockedUsersScreen(
             onBack = { navController.popBackStack() },
+            currentUid = sessionViewModel.currentUserId(),
             onUserClick = { userId -> navController.navigate(Screen.PublicProfile(userId).route) }
         )
     }
@@ -206,11 +220,20 @@ fun NavGraphBuilder.profileGraph(
         arguments = listOf(navArgument("tab") { type = NavType.IntType; defaultValue = 0 })
     ) { backStackEntry ->
         val initialTab = backStackEntry.arguments?.getInt("tab") ?: 0
+        val profileUiState by sessionViewModel.profileUiState.collectAsState()
+        val unreadNotifications by notificationViewModel.unreadCount.collectAsState()
         FriendListScreen(
             currentUserId = sessionViewModel.currentUserId(),
             onBack = { navController.popBackStack() },
             onUserClick = { userId -> navController.navigate(Screen.PublicProfile(userId).route) },
-            initialTab = initialTab
+            onProfileClick = { navController.navigate(Screen.Profile.route) },
+            onNotificationsClick = { navController.navigate(Screen.Notifications.route) },
+            initialTab = initialTab,
+            isProfileVisible = profileUiState.profile?.isProfileVisible ?: true,
+            profilePhotoUrl = profileUiState.profile?.profilePictureUrl,
+            nickname = profileUiState.profile?.nickname,
+            isGold = profileUiState.profile?.isGold == true,
+            unreadNotifications = unreadNotifications
         )
     }
 
@@ -223,7 +246,7 @@ fun NavGraphBuilder.profileGraph(
         PublicProfileScreen(
             targetUserId = userId,
             onBack = { navController.popBackStack() },
-            isCurrentUserVerified = sessionViewModel.isEmailVerified,
+            isCurrentUserVerified = sessionViewModel.isEmailVerified.value,
             onMessageClick = { targetUserId -> navController.navigate(Screen.StartChat(targetUserId).route) }
         )
     }

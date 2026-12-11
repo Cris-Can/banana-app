@@ -11,17 +11,21 @@ import { ensureBotUser, requireAdmin } from "./external-event-sources";
 const db = admin.firestore();
 
 const CATEGORY_TO_EVENT_TYPE: Record<string, string> = {
-  "CONCIERTO": "CULTURAL",
-  "FESTIVAL": "CULTURAL",
+  "CONCIERTO": "MUSICA",
+  "FESTIVAL": "MUSICA",
   "TEATRO": "CULTURAL",
   "CINE": "CULTURAL",
-  "MUSICA": "CULTURAL",
-  "ARTE": "CULTURAL",
+  "MUSICA": "MUSICA",
+  "ARTE": "ARTE",
   "CHARLA": "EDUCATIVO",
   "TALLER": "EDUCATIVO",
   "DEPORTE": "DEPORTES",
-  "FERIA": "SOCIAL",
+  "FERIA": "FERIA",
   "GASTRONOMIA": "GASTRONOMIA",
+  "EXPO": "FERIA",
+  "BIENESTAR": "BIENESTAR",
+  "TECNOLOGIA": "TECNOLOGIA",
+  "HACKATHON": "TECNOLOGIA",
 };
 
 function mapCategoryToEventType(category: string | null | undefined): string {

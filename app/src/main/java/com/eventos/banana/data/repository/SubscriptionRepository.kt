@@ -1,23 +1,24 @@
 package com.eventos.banana.data.repository
 
+import com.eventos.banana.data.remote.model.UserProfileDto
 import com.eventos.banana.domain.model.UserProfile
+import com.eventos.banana.util.AppConstants
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
-import timber.log.Timber
+import com.eventos.banana.core.logging.AppLogger
+import com.google.firebase.functions.FirebaseFunctions
 
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class SubscriptionRepository @Inject constructor(
-    private val firestore: FirebaseFirestore
+    private val firestore: FirebaseFirestore,
+    private val functions: FirebaseFunctions
 ) {
     private val usersCollection = firestore.collection("users")
-
-    // Limits
-    companion object {
-        const val FREE_LIMIT_CREATE_EVENT = 1
-        const val FREE_LIMIT_JOIN_REQUEST = 2
-    }
 
     data class UserLimitStats(
         val subscriptionType: String,
@@ -41,7 +42,7 @@ class SubscriptionRepository @Inject constructor(
             if (updatedUser.isGold) {
                 Result.success(true)
             } else {
-                val effectiveLimit = FREE_LIMIT_CREATE_EVENT + updatedUser.adEventsUnlocked
+                val effectiveLimit = AppConstants.FREE_USER_EVENT_LIMIT + minOf(updatedUser.adEventsUnlocked, AppConstants.ADS_MAX_UNLOCKS)
                 Result.success(updatedUser.eventsCreatedInCycle < effectiveLimit)
             }
         } catch (e: Exception) {
@@ -56,7 +57,7 @@ class SubscriptionRepository @Inject constructor(
     suspend fun getUser(userId: String): UserProfile? {
         return try {
             val snapshot = usersCollection.document(userId).get(com.google.firebase.firestore.Source.SERVER).await()
-            snapshot.toObject(UserProfile::class.java)?.copy(uid = userId)
+            snapshot.toObject(UserProfileDto::class.java)?.toDomain()?.copy(uid = userId)
         } catch (e: Exception) {
             null
         }
@@ -74,7 +75,7 @@ class SubscriptionRepository @Inject constructor(
             if (updatedUser.isGold) {
                 Result.success(true)
             } else {
-                val effectiveLimit = FREE_LIMIT_JOIN_REQUEST + updatedUser.adEventsUnlocked
+                val effectiveLimit = AppConstants.FREE_USER_JOIN_REQUEST_LIMIT + minOf(updatedUser.adEventsUnlocked, AppConstants.ADS_MAX_UNLOCKS)
                 Result.success(updatedUser.joinRequestsInCycle < effectiveLimit)
             }
         } catch (e: Exception) {
@@ -88,7 +89,8 @@ class SubscriptionRepository @Inject constructor(
                 "eventsCreatedInCycle", com.google.firebase.firestore.FieldValue.increment(1)
             ).await()
         } catch (e: Exception) {
-            Timber.e(e, "Subscription error")
+            if (e is CancellationException) throw e
+            AppLogger.e(e, "Subscription error")
         }
     }
 
@@ -98,7 +100,8 @@ class SubscriptionRepository @Inject constructor(
                 "joinRequestsInCycle", com.google.firebase.firestore.FieldValue.increment(1)
             ).await()
         } catch (e: Exception) {
-            Timber.e(e, "Subscription error")
+            if (e is CancellationException) throw e
+            AppLogger.e(e, "Subscription error")
         }
     }
 
@@ -140,8 +143,8 @@ class SubscriptionRepository @Inject constructor(
             UserLimitStats(
                 subscriptionType = refreshed.subscriptionType,
                 eventsCreated = refreshed.eventsCreatedInCycle,
-                adsUnlocked = refreshed.adEventsUnlocked,
-                limit = FREE_LIMIT_CREATE_EVENT, // The base limit, UI calculates effective
+                adsUnlocked = minOf(refreshed.adEventsUnlocked, AppConstants.ADS_MAX_UNLOCKS),
+                limit = AppConstants.FREE_USER_EVENT_LIMIT, // The base limit, UI calculates effective
                 isFounder = refreshed.isFounder,
                 isGold = refreshed.isGold
             )
@@ -156,8 +159,8 @@ class SubscriptionRepository @Inject constructor(
             // Reset just in case to show real "effective" stats
             val refreshed = checkAndResetCycle(user) 
             "Tipo: ${refreshed.subscriptionType}\n" +
-            "Creados: ${refreshed.eventsCreatedInCycle} / ${FREE_LIMIT_CREATE_EVENT + refreshed.adEventsUnlocked}\n" +
-            "Extra Ads: ${refreshed.adEventsUnlocked}\n" +
+            "Creados: ${refreshed.eventsCreatedInCycle} / ${AppConstants.FREE_USER_EVENT_LIMIT + minOf(refreshed.adEventsUnlocked, AppConstants.ADS_MAX_UNLOCKS)}\n" +
+            "Extra Ads: ${minOf(refreshed.adEventsUnlocked, AppConstants.ADS_MAX_UNLOCKS)}\n" +
             "Inicio Ciclo: ${java.util.Date(refreshed.currentCycleStartDate)}"
         } catch (e: Exception) {
             "Error stats: ${e.message}"
@@ -166,16 +169,28 @@ class SubscriptionRepository @Inject constructor(
 
     suspend fun updateSubscriptionType(userId: String, type: String) {
         try {
-            // 🛡️ FOUNDER PROTECTION: Never downgrade a founder
-            val snapshot = usersCollection.document(userId).get().await()
-            val isFounder = snapshot.getBoolean("isFounder") == true
-            if (isFounder && type != "FOUNDER") {
-                android.util.Log.w("SubscriptionRepo", "Blocked attempt to change Founder $userId to $type")
-                return
+            val gold = type == "GOLD"
+
+            // Protección Founder (doble check, server-side también valida)
+            if (!gold) {
+                val snapshot = usersCollection.document(userId).get().await()
+                val isFounder = snapshot.getBoolean("isFounder") == true
+                if (isFounder) {
+                    AppLogger.w("Blocked attempt to downgrade Founder $userId")
+                    return
+                }
             }
-            usersCollection.document(userId).update("subscriptionType", type).await()
+
+            // Llamar a Cloud Function (requiere permisos de admin)
+            functions.getHttpsCallable("setDebugSubscription")
+                .call(hashMapOf(
+                    "targetUserId" to userId,
+                    "gold" to gold
+                ))
+                .await()
         } catch (e: Exception) {
-            Timber.e(e, "Subscription error")
+            if (e is CancellationException) throw e
+            AppLogger.e(e, "setDebugSubscription failed: ${e.message}")
         }
     }
 
@@ -196,14 +211,14 @@ class SubscriptionRepository @Inject constructor(
                 val currentUnlocked = snapshot.getLong("adEventsUnlocked")?.toInt() ?: 0
                 
                 // 🛑 MAX CAP: Removed or increased to 5 for flexibility
-                if (currentUnlocked >= 2) {
+                if (currentUnlocked >= AppConstants.ADS_MAX_UNLOCKS) {
                     return@runTransaction Pair(currentUnlocked, currentProgress) // Max 2 extra events/joins
                 }
 
                 var newProgress = currentProgress + 1
                 var newUnlocked = currentUnlocked
                 
-                if (newProgress >= 2) {
+                if (newProgress >= AppConstants.ADS_PER_UNLOCK) {
                     newProgress = 0
                     newUnlocked += 1
                 }

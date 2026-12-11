@@ -9,10 +9,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.eventos.banana.R
 
 @Composable
 fun LocationPromptCard(
@@ -43,12 +45,12 @@ fun LocationPromptCard(
                     tint = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    "Explora tu zona",
+                    stringResource(R.string.location_explore_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "Activa el GPS o selecciona una ciudad en tu perfil para ver eventos cerca de ti.",
+                    stringResource(R.string.location_prompt_body),
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -57,10 +59,10 @@ fun LocationPromptCard(
                     onClick = onEnableGps,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Habilitar GPS")
+                    Text(stringResource(R.string.location_enable_gps))
                 }
                 TextButton(onClick = onGoToProfile) {
-                    Text("Ir al Perfil")
+                    Text(stringResource(R.string.common_go_to_profile))
                 }
             }
         }

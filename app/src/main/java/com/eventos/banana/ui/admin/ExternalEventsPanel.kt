@@ -2,9 +2,7 @@ package com.eventos.banana.ui.admin
 
 import java.net.URI
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.material.icons.Icons
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.ui.text.font.FontFamily
+import com.eventos.banana.core.logging.AppLogger
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -64,6 +62,20 @@ fun ExternalEventsPanel(
                     onValueChange = { externalVm.updateNewSourceUrl(it) },
                     modifier = Modifier.weight(1f),
                     label = { Text("URL de la fuente") },
+                    singleLine = true
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = extState.newSourceName,
+                    onValueChange = { externalVm.updateNewSourceName(it) },
+                    modifier = Modifier.weight(1f),
+                    label = { Text("Nombre de la fuente") },
                     singleLine = true
                 )
                 Button(
@@ -205,7 +217,8 @@ fun ExternalEventsPanel(
                     val url = event["sourceUrl"] as? String ?: event["sourceId"] as? String ?: "desconocido"
                     try {
                         URI(url).host?.removePrefix("www.") ?: url
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        AppLogger.w(e, "Failed to parse URI host for URL grouping")
                         if (url.length > 40) url.take(40) + "…" else url
                     }
                 }
@@ -417,9 +430,12 @@ fun ExternalEventsPanel(
                                     }
                                     val createdAt = event["createdAt"] as? Number ?: 0
                                     val dateStr = try {
-                                        java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale("es", "CL"))
-                                            .format(java.util.Date(createdAt.toLong()))
-                                    } catch (_: Exception) { "" }
+                                        java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy", java.util.Locale("es", "CL"))
+                                            .format(java.time.Instant.ofEpochMilli(createdAt.toLong()).atZone(java.time.ZoneId.systemDefault()).toLocalDate())
+                                    } catch (e: Exception) {
+                                        AppLogger.w(e, "Failed to format created date")
+                                        ""
+                                    }
                                     if (dateStr.isNotBlank()) {
                                         Text(
                                             "Creado: $dateStr",

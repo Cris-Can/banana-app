@@ -3,6 +3,7 @@ package com.eventos.banana.ui.admin
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.eventos.banana.data.repository.UserRepository
+import com.eventos.banana.data.repository.AuthRepository
 import com.eventos.banana.domain.model.UserProfile
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FieldValue
@@ -14,8 +15,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
-import timber.log.Timber
+import com.eventos.banana.core.logging.AppLogger
 
 data class PendingVerification(
     val user: UserProfile,
@@ -26,7 +28,8 @@ data class PendingVerification(
 class AdminDashboardViewModel @Inject constructor(
     private val userRepository: UserRepository,
     private val firestore: FirebaseFirestore,
-    private val storage: FirebaseStorage
+    private val storage: FirebaseStorage,
+    private val authRepository: AuthRepository
 ) : ViewModel() {
 
     data class UiState(
@@ -83,7 +86,8 @@ class AdminDashboardViewModel @Inject constructor(
                 doc.toObject(com.eventos.banana.data.remote.model.UserProfileDto::class.java)?.toDomain()?.copy(uid = doc.id)
             }
         } catch (e: Exception) {
-            Timber.e(e, "Verification error")
+            if (e is CancellationException) throw e
+            AppLogger.e(e, "Verification error")
             emptyList()
         }
     }
@@ -104,7 +108,8 @@ class AdminDashboardViewModel @Inject constructor(
                     state.copy(pendingVerifications = updatedList)
                 }
             } catch (e: Exception) {
-                android.util.Log.e("AdminDashboardVM", "Failed to load photo for $uid", e)
+                if (e is CancellationException) throw e
+                AppLogger.e(e, "Failed to load photo for $uid")
             }
         }
     }
@@ -120,7 +125,7 @@ class AdminDashboardViewModel @Inject constructor(
                     )
                 ).await()
 
-                val adminUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: ""
+                val adminUid = authRepository.currentUid() ?: ""
                 val notificationData = mapOf(
                     "userId" to uid,
                     "fromUserId" to adminUid,
@@ -151,7 +156,7 @@ class AdminDashboardViewModel @Inject constructor(
                     mapOf("identityVerificationStatus" to "rejected")
                 ).await()
 
-                val adminUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: ""
+                val adminUid = authRepository.currentUid() ?: ""
                 val notificationData = mapOf(
                     "userId" to uid,
                     "fromUserId" to adminUid,

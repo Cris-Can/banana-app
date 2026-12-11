@@ -3,19 +3,25 @@ package com.eventos.banana.data.repository
 import com.eventos.banana.domain.model.Conversation
 import com.eventos.banana.domain.model.ConversationTheme
 import com.eventos.banana.domain.model.Message
+import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.CancellationException
 
+import com.eventos.banana.core.logging.AppLogger
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class MessageRepository @Inject constructor(
     private val firestore: FirebaseFirestore,
     private val notificationRepository: com.eventos.banana.data.repository.NotificationRepository,
-    private val storageDataSource: com.eventos.banana.data.remote.storage.FirebaseStorageDataSource
+    private val storageDataSource: com.eventos.banana.data.remote.storage.FirebaseStorageDataSource,
+    private val firebaseFunctions: FirebaseFunctions
 ) {
     private val conversationsCollection = firestore.collection("conversations")
     
@@ -28,62 +34,99 @@ class MessageRepository @Inject constructor(
     ): Result<String> {
         return try {
             val participants = listOf(currentUserId, otherUserId).sorted()
-            
-            // Buscar conversación existente
-            val existing = conversationsCollection
-                .whereArrayContains("participants", currentUserId)
-                .limit(1)
-                .get()
-                .await()
-                .documents
-                .firstOrNull { doc ->
-                    val convParticipants = doc.get("participants") as? List<*>
-                    convParticipants?.containsAll(participants) == true
-                }
-            
-            if (existing != null) {
-                // 🆕 BUG FIX: Update nicknames if they were generic/placeholder
-                val existingNicknames = existing.get("participantNicknames") as? Map<String, String> ?: emptyMap()
-                val needsUpdate = existingNicknames.any { (id, nick) -> 
-                    nick == "Usuario" || nick == "Alguien" || nick.isBlank() 
-                }
-                
-                if (needsUpdate) {
-                    val updatedNicknames = existingNicknames.toMutableMap()
-                    if (currentUserId in updatedNicknames && (updatedNicknames[currentUserId] == "Usuario" || updatedNicknames[currentUserId].isNullOrBlank()) && currentUserNickname != "Usuario") {
-                        updatedNicknames[currentUserId] = currentUserNickname
+
+            val allUserConvs = try {
+                conversationsCollection
+                    .whereArrayContains("participants", currentUserId)
+                    .limit(50)
+                    .get()
+                    .await()
+                    .documents
+                    .filter { doc ->
+                        val convParticipants = doc.get("participants") as? List<*>
+                        convParticipants?.containsAll(participants) == true
                     }
-                    if (otherUserId in updatedNicknames && (updatedNicknames[otherUserId] == "Usuario" || updatedNicknames[otherUserId].isNullOrBlank()) && otherUserNickname != "Usuario") {
-                        updatedNicknames[otherUserId] = otherUserNickname
+                    .also { docs ->
+                        val ids = docs.map { it.id }
+                        AppLogger.d("MessageRepository", "getOrCreate: pre-filter IDs: $ids")
                     }
-                    
-                    if (updatedNicknames != existingNicknames) {
-                        conversationsCollection.document(existing.id).update("participantNicknames", updatedNicknames).await()
-                        android.util.Log.d("MessageRepository", "Updated generic nicknames for conversation ${existing.id}")
+                    .filter { doc ->
+                        val exclude = doc.id.startsWith("conv_")
+                        if (exclude) AppLogger.d("MessageRepository", "getOrCreate: excluding ${doc.id}")
+                        !exclude
                     }
-                }
-                
-                Result.success(existing.id)
-            } else {
-                // Crear nueva conversación
-                val conversation = Conversation(
-                    participants = participants,
-                    participantNicknames = mapOf(
-                        currentUserId to currentUserNickname,
-                        otherUserId to otherUserNickname
-                    ),
-                    unreadCount = mapOf(currentUserId to 0, otherUserId to 0)
-                )
-                
-                val docRef = conversationsCollection.document()
-                conversationsCollection.document(docRef.id)
+                    .also { docs ->
+                        val ids = docs.map { it.id }
+                        AppLogger.d("MessageRepository", "getOrCreate: post-filter IDs: $ids")
+                    }
+            } catch (e: Exception) {
+                AppLogger.e("MessageRepository", "getOrCreate: query FAILED: ${e.message}")
+                return Result.failure(e)
+            }
+
+            if (allUserConvs.isNotEmpty()) {
+                val target = allUserConvs.maxByOrNull { doc ->
+                    (doc.getLong("lastMessageTimestamp") ?: 0L)
+                } ?: allUserConvs.first()
+                val targetId = target.id
+                AppLogger.d("MessageRepository", "getOrCreate: using existing: $targetId")
+                updateNicknames(targetId, currentUserId, otherUserId, currentUserNickname, otherUserNickname)
+                return Result.success(targetId)
+            }
+
+            val conversation = Conversation(
+                participants = participants,
+                participantNicknames = mapOf(
+                    currentUserId to currentUserNickname,
+                    otherUserId to otherUserNickname
+                ),
+                unreadCount = mapOf(currentUserId to 0, otherUserId to 0)
+            )
+            val docRef = conversationsCollection.document()
+            try {
+                docRef
                     .set(conversation.copy(id = docRef.id))
                     .await()
-                
-                Result.success(docRef.id)
+            } catch (e: Exception) {
+                AppLogger.e("MessageRepository", "getOrCreate: create FAILED: ${e.message}")
+                return Result.failure(e)
+            }
+            AppLogger.d("MessageRepository", "getOrCreate: new doc created: ${docRef.id}")
+            Result.success(docRef.id)
+        } catch (e: Exception) {
+            AppLogger.e("MessageRepository", "getOrCreate: outer catch: ${e.message}")
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun updateNicknames(
+        convId: String,
+        currentUserId: String,
+        otherUserId: String,
+        currentUserNickname: String,
+        otherUserNickname: String
+    ) {
+        try {
+            val doc = conversationsCollection.document(convId).get().await()
+            val existingNicknames = doc.get("participantNicknames") as? Map<String, String> ?: emptyMap()
+            val necesitaUpdate = existingNicknames.any { (_, nick) ->
+                nick == "Usuario" || nick == "Alguien" || nick.isBlank()
+            }
+            if (!necesitaUpdate) return
+
+            val updated = existingNicknames.toMutableMap()
+            if (currentUserId in updated && (updated[currentUserId] == "Usuario" || updated[currentUserId].isNullOrBlank()) && currentUserNickname != "Usuario") {
+                updated[currentUserId] = currentUserNickname
+            }
+            if (otherUserId in updated && (updated[otherUserId] == "Usuario" || updated[otherUserId].isNullOrBlank()) && otherUserNickname != "Usuario") {
+                updated[otherUserId] = otherUserNickname
+            }
+            if (updated != existingNicknames) {
+                conversationsCollection.document(convId).update("participantNicknames", updated).await()
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            if (e is CancellationException) throw e
+            AppLogger.e("MessageRepository", "Error updating nicknames for $convId: ${e.message}")
         }
     }
     
@@ -91,16 +134,25 @@ class MessageRepository @Inject constructor(
     fun observeConversations(userId: String): Flow<List<Conversation>> = callbackFlow {
         val listener = conversationsCollection
             .whereArrayContains("participants", userId)
-            .orderBy("lastMessageTimestamp", Query.Direction.DESCENDING)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    android.util.Log.e("MessageRepository", "Error observing conversations: ${error.message}", error)
-                    // Don't crash — emit empty list and keep listening
+                    AppLogger.e("MessageRepository", "Error observing conversations: ${error.message}", error)
+                    if (error is com.google.firebase.firestore.FirebaseFirestoreException) {
+                        AppLogger.e("MessageRepository", "Firestore code: ${error.code}, details: ${error.localizedMessage}")
+                    }
                     trySend(emptyList())
                     return@addSnapshotListener
                 }
                 
-                val conversations = snapshot?.toObjects(Conversation::class.java) ?: emptyList()
+                val rawConversations = snapshot?.toObjects(Conversation::class.java) ?: emptyList()
+                val conversations = rawConversations
+                    .filter { conv -> !conv.id.startsWith("conv_") }
+                    .groupBy { conv -> conv.participants.sorted() }
+                    .mapValues { (_, list) ->
+                        list.maxByOrNull { it.lastMessageTimestamp } ?: list.first()
+                    }
+                    .values
+                    .sortedByDescending { it.lastMessageTimestamp }
                 trySend(conversations)
             }
         
@@ -172,7 +224,7 @@ class MessageRepository @Inject constructor(
                 }
 
             } catch (e: Exception) {
-                 android.util.Log.e("MessageRepository", "Failed to update conv or notify: ${e.message}")
+                 AppLogger.e("MessageRepository", "Failed to update conv or notify: ${e.message}")
                  updateFailed = true
             }
             
@@ -194,7 +246,7 @@ class MessageRepository @Inject constructor(
             
             storageDataSource.uploadFile(audioPath, audioBytes)
         } catch (e: Exception) {
-            android.util.Log.e("MessageRepository", "Error uploading audio", e)
+            AppLogger.e("MessageRepository", "Error uploading audio", e)
             Result.failure(e)
         }
     }
@@ -229,17 +281,12 @@ class MessageRepository @Inject constructor(
             
             Result.success(Unit)
         } catch (e: Exception) {
-            android.util.Log.e("MessageRepository", "Error in mark as read optimized: ${e.message}", e)
+            AppLogger.e("MessageRepository", "Error in mark as read optimized: ${e.message}", e)
             Result.failure(e)
         }
     }
     
-    // 👁️ MARK AS READ (Optimized version - only updates last N messages for performance)
-    // Use this for quick visual feedback when user opens a chat
-    suspend fun markConversationAsReadQuick(conversationId: String, userId: String, limit: Int = 50): Result<Unit> {
-        // En la versión optimizada, no hay diferencia porque es O(1)
-        return markConversationAsRead(conversationId, userId)
-    }
+
 
     // 🎭 TOGGLE REACTION (Round v1.1.4)
     suspend fun toggleReaction(
@@ -279,7 +326,7 @@ class MessageRepository @Inject constructor(
             }.await()
             Result.success(Unit)
         } catch (e: Exception) {
-            android.util.Log.e("MessageRepository", "Error toggling reaction: ${e.message}")
+            AppLogger.e("MessageRepository", "Error toggling reaction: ${e.message}")
             Result.failure(e)
         }
     }
@@ -291,49 +338,45 @@ class MessageRepository @Inject constructor(
                 .collection("messages")
                 .document(messageId)
             
-            // 1. Mark as deleted
+            AppLogger.d("MessageRepository", "deleteMessage: deleting $messageId from conversation $conversationId")
             messageDoc.update("isDeleted", true).await()
+            AppLogger.d("MessageRepository", "deleteMessage: isDeleted set successfully")
 
-            // 2. Check if it was the last message to update the conversation preview
             try {
                 val convDoc = conversationsCollection.document(conversationId)
-                
-                // If there's no clear way to know if it's "the" last without its timestamp, 
-                // we can just check if the lastMessage field matches roughly or just update it 
-                // if the deleted message is very recent.
-                // A better way: Query the most recent non-deleted message to restore it as 'lastMessage'.
-                
                 val latestMessages = convDoc.collection("messages")
-                    .whereEqualTo("isDeleted", false)
                     .orderBy("timestamp", com.google.firebase.firestore.Query.Direction.DESCENDING)
                     .limit(1)
                     .get()
                     .await()
-
-                if (latestMessages.isEmpty) {
-                    // No more messages in conversation
+                
+                val last = latestMessages.documents.firstOrNull()
+                if (last == null || last.getBoolean("isDeleted") == true) {
                     convDoc.update(mapOf(
                         "lastMessage" to "Conversación vacía",
                         "lastMessageSenderId" to "",
                         "lastMessageTimestamp" to System.currentTimeMillis()
                     )).await()
                 } else {
-                    val last = latestMessages.documents.first().toObject(Message::class.java)
-                    if (last != null) {
-                        val displayContent = if (last.audioUrl != null) "🎤 Mensaje de audio" else last.content
+                    val lastMsg = last.toObject(com.eventos.banana.domain.model.Message::class.java)
+                    if (lastMsg != null) {
+                        val displayContent = if (lastMsg.audioUrl != null) "🎤 Mensaje de audio" else lastMsg.content
                         convDoc.update(mapOf(
                             "lastMessage" to displayContent,
-                            "lastMessageSenderId" to last.senderId,
-                            "lastMessageTimestamp" to last.timestamp
+                            "lastMessageSenderId" to lastMsg.senderId,
+                            "lastMessageTimestamp" to lastMsg.timestamp
                         )).await()
                     }
                 }
             } catch (e: Exception) {
-                android.util.Log.e("MessageRepository", "Failed to sync lastMessage after delete: ${e.message}")
+                if (e is CancellationException) throw e
+                AppLogger.e("MessageRepository", "Failed to sync lastMessage after delete: ${e.message}")
             }
 
             Result.success(Unit)
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            AppLogger.e("MessageRepository", "deleteMessage FAILED: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -361,31 +404,25 @@ class MessageRepository @Inject constructor(
     // 🗑️ DELETE CONVERSATION (Hard Delete)
     suspend fun deleteConversation(conversationId: String): Result<Unit> {
         return try {
-            // 1. Eliminar todos los mensajes de la subcolección
-            val messagesSnapshot = conversationsCollection.document(conversationId)
-                .collection("messages")
-                .limit(500)
-                .get()
-                .await()
+            val convDoc = conversationsCollection.document(conversationId)
+            var lastDoc: com.google.firebase.firestore.DocumentSnapshot? = null
 
-            val batch = firestore.batch()
-            var count = 0
-            for (doc in messagesSnapshot.documents) {
-                batch.delete(doc.reference)
-                count++
-                // Firestore permite máximo 500 operaciones por batch
-                if (count >= 450) {
-                    batch.commit().await()
-                    count = 0
+            do {
+                var query = convDoc.collection("messages").limit(450)
+                if (lastDoc != null) {
+                    query = query.startAfter(lastDoc)
                 }
-            }
-            if (count > 0) {
+                val snapshot = query.get().await()
+                if (snapshot.isEmpty) break
+
+                val batch = firestore.batch()
+                snapshot.documents.forEach { batch.delete(it.reference) }
                 batch.commit().await()
-            }
 
-            // 2. Eliminar el documento de la conversación
-            conversationsCollection.document(conversationId).delete().await()
+                lastDoc = snapshot.documents.lastOrNull()
+            } while (lastDoc != null && snapshot.documents.size >= 450)
 
+            convDoc.delete().await()
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -408,7 +445,7 @@ class MessageRepository @Inject constructor(
             .limit(limit.toLong())
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    android.util.Log.e("MessageRepository", "Error observing messages: ${error.message}", error)
+                    AppLogger.e("MessageRepository", "Error observing messages: ${error.message}", error)
                     trySend(emptyList())
                     return@addSnapshotListener
                 }
@@ -455,14 +492,14 @@ class MessageRepository @Inject constructor(
         val listener = conversationsCollection.document(conversationId)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    android.util.Log.e("MessageRepository", "Error observing conversation: ${error.message}", error)
+                    AppLogger.e("MessageRepository", "Error observing conversation: ${error.message}", error)
                     trySend(null)
                     return@addSnapshotListener
                 }
                 val conversation = try {
                     snapshot?.toObject(Conversation::class.java)
                 } catch (e: Exception) {
-                    android.util.Log.e("MessageRepository", "Error deserializing conversation", e)
+                    AppLogger.e("MessageRepository", "Error deserializing conversation", e)
                     null
                 }
                 trySend(conversation)
@@ -470,4 +507,20 @@ class MessageRepository @Inject constructor(
         awaitClose { listener.remove() }
     }
 
+    // Reparar conversaciones corruptas (IDs "conv_" que causan PERMISSION_DENIED) vía Cloud Function
+    suspend fun repairCorruptedConversations(targetUid: String? = null): Result<Map<String, Any>> {
+        return try {
+            val functions = firebaseFunctions
+            val data = mutableMapOf<String, Any?>()
+            if (targetUid != null) data["uid"] = targetUid
+            val result = functions.getHttpsCallable("repairCorruptedConversations").call(data).await()
+            @Suppress("UNCHECKED_CAST")
+            val response = result.data as? Map<String, Any> ?: emptyMap()
+            AppLogger.d("MessageRepository", "repairCorruptedConversations: $response")
+            Result.success(response)
+        } catch (e: Exception) {
+            AppLogger.e("MessageRepository", "repairCorruptedConversations FAILED: ${e.message}")
+            Result.failure(e)
+        }
+    }
 }

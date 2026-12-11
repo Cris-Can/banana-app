@@ -8,7 +8,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class FirebaseStorageDataSource @Inject constructor() {
+class FirebaseStorageDataSource @Inject constructor(
+    private val firebaseStorage: FirebaseStorage
+) {
 
     private val projectID = "bananaapp-aa46e"
     private val buckets = listOf(
@@ -31,7 +33,7 @@ class FirebaseStorageDataSource @Inject constructor() {
         for (bucketName in buckets) {
             try {
                 val storageInstance = if (bucketName == "default") {
-                    FirebaseStorage.getInstance()
+                    firebaseStorage
                 } else {
                     FirebaseStorage.getInstance("gs://$bucketName")
                 }

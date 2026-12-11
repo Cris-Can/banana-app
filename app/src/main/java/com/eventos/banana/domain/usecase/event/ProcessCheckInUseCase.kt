@@ -1,5 +1,6 @@
 package com.eventos.banana.domain.usecase.event
 
+import com.eventos.banana.core.logging.AppLogger
 import com.eventos.banana.data.repository.EncounterRepository
 import com.eventos.banana.data.repository.UserRepository
 import javax.inject.Inject
@@ -31,7 +32,7 @@ class ProcessCheckInUseCase @Inject constructor(
                 result
             }
         } catch (e: Exception) {
-            android.util.Log.e("ProcessCheckInUseCase", "Error processing check-in", e)
+            AppLogger.e(e, "ProcessCheckInUseCase: Error processing check-in")
             Result.failure(e)
         }
     }

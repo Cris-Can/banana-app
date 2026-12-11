@@ -34,6 +34,8 @@ fun EmailVerificationScreen(
         }
     }
     
+    val isEmailVerified by sessionViewModel.isEmailVerified.collectAsState()
+
     // Check status on entry
     LaunchedEffect(Unit) {
         sessionViewModel.refreshVerificationStatus()
@@ -45,19 +47,19 @@ fun EmailVerificationScreen(
         var attempts = 0
         while (attempts < 24) {
             delay(5000)
-            if (!sessionViewModel.isEmailVerified) {
-                sessionViewModel.refreshVerificationStatus()
-                attempts++
-            }
+            sessionViewModel.refreshVerificationStatus()
+            delay(500)
+            if (isEmailVerified) break
+            attempts++
         }
         isPolling = false
-        if (!sessionViewModel.isEmailVerified) {
+        if (!isEmailVerified) {
             message = "📧 ¿No recibes el correo? Revisa tu bandeja de spam o reenvíalo."
         }
     }
     
     // Watch for verification changes
-    if (sessionViewModel.isEmailVerified) {
+    if (isEmailVerified) {
         LaunchedEffect(Unit) {
             onVerified()
         }
@@ -113,7 +115,8 @@ fun EmailVerificationScreen(
                             isLoading = true
                             scope.launch {
                                 sessionViewModel.refreshVerificationStatus()
-                                if (sessionViewModel.isEmailVerified) {
+                                delay(500)
+                                if (isEmailVerified) {
                                     onVerified()
                                 } else {
                                     message = context.getString(com.eventos.banana.R.string.email_verify_not_yet)

@@ -7,8 +7,8 @@ import com.eventos.banana.domain.model.AppNotification
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import com.eventos.banana.core.logging.AppLogger
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 
@@ -25,14 +25,16 @@ class NotificationViewModel @Inject constructor(
     private val _unreadCount = MutableStateFlow(0)
     val unreadCount: StateFlow<Int> = _unreadCount
 
+    private var notificationJob: kotlinx.coroutines.Job? = null
+
     fun start(userId: String) {
-        viewModelScope.launch {
+        notificationJob?.cancel()
+        notificationJob = viewModelScope.launch {
             repository.observeNotifications(userId)
                 .catch { e ->
-                    android.util.Log.e("NotificationViewModel", "Error: ${e.message}")
+                    AppLogger.e(e, "Error observing notifications")
                 }
                 .collect { list ->
-                    // Mostramos todas las notificaciones relevantes
                     _notifications.value = list
                     _unreadCount.value = list.count { !it.read }
                 }
@@ -46,5 +48,10 @@ class NotificationViewModel @Inject constructor(
         }
     }
 
+    fun deleteNotification(notificationId: String) {
+        viewModelScope.launch {
+            repository.deleteNotification(notificationId)
+        }
+    }
 
 }

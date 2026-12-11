@@ -3,15 +3,16 @@ package com.eventos.banana.util
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import com.eventos.banana.R
 
 object AppIconManager {
     // Defines IDs for our icons
     enum class AppIcon(val aliasName: String, val nameResId: Int, val iconResName: String) {
-        DEFAULT("com.eventos.banana.MainActivityDefault", com.eventos.banana.R.string.app_icon_classic, "ic_launcher"),
-        GOLD("com.eventos.banana.MainActivityGold", com.eventos.banana.R.string.app_icon_gold, "ic_launcher_gold"),
-        NEON("com.eventos.banana.MainActivityNeon", com.eventos.banana.R.string.app_icon_neon, "ic_launcher_neon"),
-        DARK("com.eventos.banana.MainActivityDark", com.eventos.banana.R.string.app_icon_dark, "ic_launcher_dark"),
-        SUNSET("com.eventos.banana.MainActivitySunset", com.eventos.banana.R.string.app_icon_sunset, "ic_launcher_sunset")
+        DEFAULT("com.eventos.banana.MainActivityDefault", R.string.app_icon_classic, "ic_launcher"),
+        GOLD("com.eventos.banana.MainActivityGold", R.string.app_icon_gold, "ic_launcher_gold"),
+        NEON("com.eventos.banana.MainActivityNeon", R.string.app_icon_neon, "ic_launcher_neon"),
+        DARK("com.eventos.banana.MainActivityDark", R.string.app_icon_dark, "ic_launcher_dark"),
+        SUNSET("com.eventos.banana.MainActivitySunset", R.string.app_icon_sunset, "ic_launcher_sunset")
     }
 
     fun setIcon(context: Context, icon: AppIcon) {
@@ -46,6 +47,6 @@ object AppIconManager {
                 return it
             }
         }
-        return AppIcon.DEFAULT
+        return AppIcon.SUNSET
     }
 }

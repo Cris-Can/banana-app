@@ -41,7 +41,8 @@ export function normalizeUrl(url: string): string {
 }
 
 export function sanitizeHtml(text: string): string {
-    return text.replace(/&amp;/g, "&").replace(/&ntilde;/g, "ñ")
+    return text
+        .replace(/&amp;/g, "&").replace(/&ntilde;/g, "ñ")
         .replace(/&aacute;/g, "á").replace(/&eacute;/g, "é")
         .replace(/&iacute;/g, "í").replace(/&oacute;/g, "ó")
         .replace(/&uacute;/g, "ú").replace(/&Ntilde;/g, "Ñ")
@@ -49,7 +50,18 @@ export function sanitizeHtml(text: string): string {
         .replace(/&Iacute;/g, "Í").replace(/&Oacute;/g, "Ó")
         .replace(/&Uacute;/g, "Ú").replace(/&quot;/g, '"')
         .replace(/&#39;/g, "'").replace(/&nbsp;/g, " ")
-        .replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]*>/g, "");
+        .replace(/<br\s*\/?>/gi, "\n")
+        // Strip script/style tags and their content
+        .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "")
+        .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, "")
+        // Strip all remaining HTML tags
+        .replace(/<[^>]*>/g, "")
+        // Remove javascript: and data: protocol references
+        .replace(/javascript\s*:/gi, "")
+        .replace(/data\s*:[^,]*base64/gi, "")
+        // Decode remaining HTML entities
+        .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(parseInt(code)))
+        .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
 }
 
 export function extractCategoryFromMeta($: any): string | null {

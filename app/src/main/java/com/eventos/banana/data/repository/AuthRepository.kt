@@ -3,16 +3,21 @@ package com.eventos.banana.data.repository
 import com.google.firebase.auth.ActionCodeSettings
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.EmailAuthProvider
+import com.google.firebase.functions.FirebaseFunctions
 import com.eventos.banana.core.security.RateLimitManager
 import com.eventos.banana.core.error.ErrorMapper
+import com.eventos.banana.util.AppConstants
 import kotlinx.coroutines.tasks.await
-import timber.log.Timber
+import com.eventos.banana.core.logging.AppLogger
 
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class AuthRepository @Inject constructor(
     private val firebaseAuth: FirebaseAuth,
-    private val rateLimitManager: RateLimitManager
+    private val rateLimitManager: RateLimitManager,
+    private val firebaseFunctions: FirebaseFunctions
 ) {
 
     companion object {
@@ -27,23 +32,15 @@ class AuthRepository @Inject constructor(
      * Login with rate limiting protection
      */
     suspend fun login(email: String, password: String): Result<Unit> {
-        // 1. Check rate limit first
-        val rateLimitResult = rateLimitManager.checkRateLimit(RateLimitManager.ACTION_LOGIN)
-        if (!rateLimitResult.success) {
-            Timber.w(TAG, "Login rate limit exceeded for action")
-            return Result.failure(
-                Exception("Too many login attempts. Please wait ${rateLimitResult.timeUntilReset} and try again.")
-            )
-        }
-
-        // 2. Proceed with login
+        // Firebase Auth has built-in rate limiting (5 attempts/hour per email).
+        // Server-side rate limit checks require auth — chicken-and-egg problem for login.
         return try {
             firebaseAuth
                 .signInWithEmailAndPassword(email, password)
                 .await()
             Result.success(Unit)
         } catch (e: Exception) {
-            Timber.e(e, TAG, "Login failed")
+            AppLogger.e(e, TAG, "Login failed")
             Result.failure(e)
         }
     }
@@ -52,32 +49,26 @@ class AuthRepository @Inject constructor(
      * Register with rate limiting and password validation
      */
     suspend fun register(email: String, password: String): Result<Unit> {
-        // 1. Check rate limit first
-        val rateLimitResult = rateLimitManager.checkRateLimit(RateLimitManager.ACTION_REGISTER)
-        if (!rateLimitResult.success) {
-            Timber.w(TAG, "Register rate limit exceeded")
+        // Firebase Auth has built-in rate limiting for createUserWithEmailAndPassword.
+        // Server-side rate limit checks require auth — chicken-and-egg problem.
+
+        // 1. Validate password strength
+        val passwordError = AppConstants.validatePassword(password)
+        if (passwordError != null) {
+            AppLogger.w(TAG, "Password validation failed: $passwordError")
             return Result.failure(
-                Exception("Too many registration attempts. Please wait ${rateLimitResult.timeUntilReset} and try again.")
+                Exception(passwordError)
             )
         }
 
-        // 2. Validate password strength server-side
-        val passwordValidation = rateLimitManager.validatePasswordStrength(password)
-        if (!passwordValidation.isValid) {
-            Timber.w(TAG, "Password validation failed: ${passwordValidation.errors}")
-            return Result.failure(
-                Exception("Password does not meet security requirements: ${passwordValidation.errors.joinToString(", ")}")
-            )
-        }
-
-        // 3. Proceed with registration
+        // 2. Proceed with registration
         return try {
             firebaseAuth
                 .createUserWithEmailAndPassword(email, password)
                 .await()
             Result.success(Unit)
         } catch (e: Exception) {
-            Timber.e(e, TAG, "Registration failed")
+            AppLogger.e(e, TAG, "Registration failed")
             Result.failure(e)
         }
     }
@@ -164,9 +155,15 @@ class AuthRepository @Inject constructor(
     
     suspend fun deleteAccount(): Result<Unit> {
         return try {
+            val uid = firebaseAuth.currentUser?.uid ?: return Result.failure(Exception("Usuario no autenticado"))
+            firebaseFunctions
+                .getHttpsCallable("deleteUserAccount")
+                .call(hashMapOf("uid" to uid))
+                .await()
             firebaseAuth.currentUser?.delete()?.await()
             Result.success(Unit)
         } catch (e: Exception) {
+            AppLogger.e(TAG, "deleteAccount failed", e)
             Result.failure(e)
         }
     }

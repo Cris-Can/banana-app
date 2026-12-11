@@ -4,11 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -26,6 +28,7 @@ fun EventDetailHeader(
     onTabSelected: (Int) -> Unit,
     isSaved: Boolean,
     onToggleSave: () -> Unit,
+    onShareInBanana: () -> Unit = {},
     headerBackground: Color,
     onHeaderHeightMeasured: (Float) -> Unit,
     modifier: Modifier = Modifier
@@ -68,13 +71,23 @@ fun EventDetailHeader(
                         )
                     }
                     val imageLoader = coil.compose.LocalImageLoader.current
-                    val shareHelper = remember(imageLoader) { com.eventos.banana.util.ShareHelper(context, imageLoader) }
+                    val scope = rememberCoroutineScope()
+                    val shareHelper = remember(imageLoader, scope) { com.eventos.banana.util.ShareHelper(context, imageLoader, scope) }
                     IconButton(onClick = { shareHelper.shareEvent(event) }) {
                         Icon(
                             imageVector = Icons.Default.Share,
                             contentDescription = stringResource(com.eventos.banana.R.string.event_detail_cd_share_event),
                             tint = MaterialTheme.colorScheme.primary
                         )
+                    }
+                    if (!event.isPublic) {
+                        IconButton(onClick = onShareInBanana) {
+                            Icon(
+                                imageVector = Icons.Default.Person,
+                                contentDescription = "Compartir en Banana",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
             }

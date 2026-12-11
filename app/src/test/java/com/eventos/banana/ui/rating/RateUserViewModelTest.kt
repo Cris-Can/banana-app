@@ -42,7 +42,7 @@ class RateUserViewModelTest {
         rateLimitManager = mockk()
 
         // Default mock behaviors for initialization
-        coEvery { ratingRepository.hasUserRated(any(), any(), any()) } returns false
+        coEvery { ratingRepository.getAlreadyRatedUsers(any(), any()) } returns Result.success(emptySet())
         coEvery { userRepository.getUserProfile(any()) } returns UserProfile(uid = targetUserId, nickname = "TargetNickname")
         coEvery { rateLimitManager.checkRateLimit(any()) } returns RateLimitResult(success = true)
     }
@@ -61,7 +61,7 @@ class RateUserViewModelTest {
     @Test
     fun `loadTargetProfile success updates uiState with target nickname`() = runTest {
         // Given
-        coEvery { ratingRepository.hasUserRated(eventId, currentUserId, targetUserId) } returns true
+        coEvery { ratingRepository.getAlreadyRatedUsers(eventId, currentUserId) } returns Result.success(setOf(targetUserId))
         coEvery { userRepository.getUserProfile(targetUserId) } returns UserProfile(uid = targetUserId, nickname = "Amazing Banana")
 
         // When

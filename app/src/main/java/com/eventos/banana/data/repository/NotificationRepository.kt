@@ -6,12 +6,16 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
-import timber.log.Timber
+import com.eventos.banana.core.logging.AppLogger
 
+import com.google.firebase.auth.FirebaseAuth
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class NotificationRepository @Inject constructor(
-    private val firestore: FirebaseFirestore
+    private val firestore: FirebaseFirestore,
+    private val firebaseAuth: FirebaseAuth
 ) {
 
     private val notificationsCollection = firestore.collection("notifications")
@@ -19,14 +23,14 @@ class NotificationRepository @Inject constructor(
 
     fun observeNotifications(userId: String): Flow<List<AppNotification>> =
         callbackFlow {
-            android.util.Log.d("NotificationRepo", "👁️ Observing notifications for: $userId")
+            AppLogger.d("NotificationRepo", "👁️ Observing notifications for: $userId")
 
             val listener = notificationsCollection
                 .whereEqualTo("userId", userId)
                 .addSnapshotListener { snapshot, error ->
 
                     if (error != null) {
-                        android.util.Log.e("NotificationRepo", "❌ Listener error: ${error.message}")
+                        AppLogger.e("NotificationRepo", "❌ Listener error: ${error.message}")
                         close(error)
                         return@addSnapshotListener
                     }
@@ -35,7 +39,7 @@ class NotificationRepository @Inject constructor(
                         try {
                             doc.toObject(AppNotification::class.java)?.copy(id = doc.id)
                         } catch (e: Exception) {
-                            android.util.Log.e("NotificationRepo", "💥 Deserialization error for doc ${doc.id}: ${e.message}")
+                            AppLogger.e("NotificationRepo", "💥 Deserialization error for doc ${doc.id}: ${e.message}")
                             // Fallback manual
                             try {
                                 val data = doc.data
@@ -74,7 +78,7 @@ class NotificationRepository @Inject constructor(
             val doc = notificationsCollection.document()
             
             // 🔥 Inject current user uid to satisfy Firestore Security Rules
-            val currentUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+            val currentUid = firebaseAuth.currentUser?.uid
             val safeFromUserId = notification.fromUserId ?: currentUid
             
             val data = hashMapOf(
@@ -91,10 +95,10 @@ class NotificationRepository @Inject constructor(
             )
             doc.set(data).await()
             
-            Timber.d("Notification sent: %s to %s", notification.type.name, notification.userId)
+            AppLogger.d("Notification sent: %s to %s", notification.type.name, notification.userId)
             Result.success(Unit)
         } catch (e: Exception) {
-            Timber.e(e, "Failed to send notification: %s", e.message)
+            AppLogger.e(e, "Failed to send notification: %s", e.message)
             Result.failure(e)
         }
     }
@@ -112,7 +116,7 @@ class NotificationRepository @Inject constructor(
             // Check user preferences
             val userDoc = usersCollection.document(notification.userId).get().await()
             if (!userDoc.exists()) {
-                Timber.w("User %s not found for notification", notification.userId)
+                AppLogger.w("User %s not found for notification", notification.userId)
                 return Result.failure(Exception("User not found"))
             }
             
@@ -122,7 +126,7 @@ class NotificationRepository @Inject constructor(
             if (requireEventsByCommune) {
                 val notifyByCommune = userData["notifyEventsByCommune"] as? Boolean ?: false
                 if (!notifyByCommune) {
-                    Timber.d("User %s has notifyEventsByCommune disabled, skipping", notification.userId)
+                    AppLogger.d("User %s has notifyEventsByCommune disabled, skipping", notification.userId)
                     return Result.success(Unit) // Success but not sent
                 }
             }
@@ -131,7 +135,7 @@ class NotificationRepository @Inject constructor(
             if (requireByInterest) {
                 val notifyByInterest = userData["notifyByInterest"] as? Boolean ?: true // Default true
                 if (!notifyByInterest) {
-                    Timber.d("User %s has notifyByInterest disabled, skipping", notification.userId)
+                    AppLogger.d("User %s has notifyByInterest disabled, skipping", notification.userId)
                     return Result.success(Unit) // Success but not sent
                 }
             }
@@ -139,7 +143,7 @@ class NotificationRepository @Inject constructor(
             // Send the notification
             sendNotification(notification)
         } catch (e: Exception) {
-            Timber.e(e, "Error checking preferences for notification: %s", e.message)
+            AppLogger.e(e, "Error checking preferences for notification: %s", e.message)
             Result.failure(e)
         }
     }
@@ -195,10 +199,10 @@ class NotificationRepository @Inject constructor(
                 sendNotification(notification).onSuccess { sentCount++ }
             }
             
-            Timber.d("Batch notification: %d/%d sent", sentCount, notificationsToSend.size)
+            AppLogger.d("Batch notification: %d/%d sent", sentCount, notificationsToSend.size)
             Result.success(sentCount)
         } catch (e: Exception) {
-            Timber.e(e, "Error in batch notification: %s", e.message)
+            AppLogger.e(e, "Error in batch notification: %s", e.message)
             Result.failure(e)
         }
     }
@@ -219,5 +223,9 @@ class NotificationRepository @Inject constructor(
         }
 
         batch.commit().await()
+    }
+
+    suspend fun deleteNotification(notificationId: String) {
+        notificationsCollection.document(notificationId).delete().await()
     }
 }

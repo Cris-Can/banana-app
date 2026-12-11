@@ -27,7 +27,7 @@ jobs:
         env:
           ENCODED_KEYSTORE: ${{ secrets.ENCODED_KEYSTORE }}
         run: |
-          echo $ENCODED_KEYSTORE | base64 --decode > app/keystore.jks
+          echo $ENCODED_KEYSTORE | base64 --decode > keystore.jks
 
       - name: Create local.properties
         env:
@@ -49,6 +49,31 @@ jobs:
           echo "storePassword=$STORE_PASSWORD" >> keystore.properties
           echo "keyAlias=$KEY_ALIAS" >> keystore.properties
           echo "keyPassword=$KEY_PASSWORD" >> keystore.properties
+
+      - name: Create google-services.json
+        env:
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON_B64" ]; then
+            echo "::error::Secret GOOGLE_SERVICES_JSON_B64 no existe o esta vacio"
+            exit 1
+          fi
+          echo "Longitud del secret: ${#GOOGLE_SERVICES_JSON_B64} caracteres"
+          printf '%s' "$GOOGLE_SERVICES_JSON_B64" > /tmp/gs_secret
+          sed -i '1s/^\xEF\xBB\xBF//' /tmp/gs_secret
+          if grep -q '"project_info"' /tmp/gs_secret; then
+            echo "Secret contiene JSON plano"
+            cp /tmp/gs_secret app/google-services.json
+          else
+            echo "Secret no es JSON plano; se intenta base64"
+            tr -d ' \r\n\t' < /tmp/gs_secret | base64 --decode > app/google-services.json 2>/dev/null || true
+            sed -i '1s/^\xEF\xBB\xBF//' app/google-services.json
+          fi
+          if ! grep -q '"project_info"' app/google-services.json; then
+            INICIO=$(head -c 8 /tmp/gs_secret | tr -d '\n')
+            echo "::error::El secret no es un google-services.json valido ni base64 del mismo. Longitud=${#GOOGLE_SERVICES_JSON_B64}, empieza por '${INICIO}'"
+            exit 1
+          fi
 
       - name: Build Prod Release APK
         run: ./gradlew assembleProdRelease

@@ -31,11 +31,11 @@
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/ic_launcher_sunset"
         android:label="${appName}"
-        android:roundIcon="@mipmap/ic_launcher_round"
+        android:roundIcon="@mipmap/ic_launcher_sunset"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Banana">
+        android:theme="@style/Theme.Sunset">
 
         <!-- Google Maps API Key -->
         <meta-data
@@ -52,7 +52,7 @@
             android:exported="true"
             android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|uiMode|keyboard|keyboardHidden"
             android:launchMode="singleTop"
-            android:theme="@style/Theme.Banana">
+            android:theme="@style/Theme.Sunset">
 
             <!-- 🚀 Launcher principal movido a activity-alias para evitar duplicados -->
 
@@ -92,7 +92,7 @@
             android:icon="@mipmap/ic_launcher"
             android:roundIcon="@mipmap/ic_launcher_round"
             android:label="${appName}"
-            android:enabled="true"
+            android:enabled="false"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -152,7 +152,7 @@
             android:icon="@mipmap/ic_launcher_sunset"
             android:roundIcon="@mipmap/ic_launcher_sunset"
             android:label="${appName}"
-            android:enabled="false"
+            android:enabled="true"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

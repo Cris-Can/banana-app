@@ -1,17 +1,19 @@
 package com.eventos.banana.data.repository
 
-import android.util.Log
 import com.eventos.banana.domain.model.Encounter
 import com.eventos.banana.domain.model.EncounterMethod
 import com.eventos.banana.domain.model.EncounterLocation
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
+import com.eventos.banana.core.logging.AppLogger
 import javax.inject.Inject
+import javax.inject.Singleton
 
 /**
  * Repository para gestionar "encuentros" (confirmación de que dos usuarios se conocieron físicamente)
  * Usado para validar que solo se puedan puntuar personas con quien realmente interactuaste.
  */
+@Singleton
 class EncounterRepository @Inject constructor(
     private val db: FirebaseFirestore
 ) {
@@ -44,7 +46,7 @@ class EncounterRepository @Inject constructor(
             // Verificar si ya existe
             val existing = encountersCollection.document(encounterId).get().await()
             if (existing.exists()) {
-                Log.d(TAG, "Encounter already exists: $encounterId")
+                AppLogger.d(TAG, "Encounter already exists: $encounterId")
                 return Result.success(encounterId)
             }
 
@@ -61,10 +63,10 @@ class EncounterRepository @Inject constructor(
 
             encountersCollection.document(encounterId).set(encounter.toMap()).await()
             
-            Log.d(TAG, "Encounter recorded in DB: $encounterId")
+            AppLogger.d(TAG, "Encounter recorded in DB: $encounterId")
             Result.success(encounterId)
         } catch (e: Exception) {
-            Log.e(TAG, "Error recording encounter in Firestore", e)
+            AppLogger.e(TAG, "Error recording encounter in Firestore", e)
             Result.failure(e)
         }
     }
@@ -81,7 +83,7 @@ class EncounterRepository @Inject constructor(
             val checkInId = "${eventId}_${userId}"
             val existing = checkinsCollection.document(checkInId).get().await()
             if (existing.exists()) {
-                Log.d(TAG, "Check-in already exists for $userId at $eventId")
+                AppLogger.d(TAG, "Check-in already exists for $userId at $eventId")
                 return Result.success(Unit)
             }
 
@@ -92,10 +94,10 @@ class EncounterRepository @Inject constructor(
             )
             checkinsCollection.document(checkInId).set(data).await()
             
-            Log.d(TAG, "Check-in recorded for $userId at $eventId")
+            AppLogger.d(TAG, "Check-in recorded for $userId at $eventId")
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e(TAG, "Error recording check-in", e)
+            AppLogger.e(TAG, "Error recording check-in", e)
             Result.failure(e)
         }
     }
@@ -109,7 +111,7 @@ class EncounterRepository @Inject constructor(
             val doc = checkinsCollection.document(checkInId).get().await()
             doc.exists()
         } catch (e: Exception) {
-            Log.e(TAG, "Error checking check-in", e)
+            AppLogger.e(TAG, "Error checking check-in", e)
             false
         }
     }
@@ -138,13 +140,13 @@ class EncounterRepository @Inject constructor(
             val user2CheckedIn = hasCheckIn(eventId, userId2)
 
             if (user1CheckedIn && user2CheckedIn) {
-                 Log.d(TAG, "Encounter validated via Dual GPS Check-in: $userId1 & $userId2")
+                 AppLogger.d(TAG, "Encounter validated via Dual GPS Check-in: $userId1 & $userId2")
                  return Result.success(true)
             }
 
             Result.success(false)
         } catch (e: Exception) {
-            Log.e(TAG, "Error checking encounter", e)
+            AppLogger.e(TAG, "Error checking encounter", e)
             Result.failure(e)
         }
     }
@@ -202,10 +204,10 @@ class EncounterRepository @Inject constructor(
                 }
             }
 
-            Log.d(TAG, "User $userId met ${metUserIds.size} people in event $eventId")
+            AppLogger.d(TAG, "User $userId met ${metUserIds.size} people in event $eventId")
             Result.success(metUserIds.toList())
         } catch (e: Exception) {
-            Log.e(TAG, "Error getting encounters", e)
+            AppLogger.e(TAG, "Error getting encounters", e)
             Result.failure(e)
         }
     }
@@ -247,23 +249,12 @@ class EncounterRepository @Inject constructor(
 
             result
         } catch (e: Exception) {
-            Log.e(TAG, "Error in manual confirm", e)
+            AppLogger.e(TAG, "Error in manual confirm", e)
             Result.failure(e)
         }
     }
 
-    // =========================================================
-    // LEGACY COMPATIBILITY
-    // =========================================================
 
-    /**
-     * Verificar si el usuario asistió realmente (Check-in GPS, NFC o Creador)
-     * Usado para permitir calificar.
-     */
-    suspend fun hasAttended(eventId: String, userId: String, isCreator: Boolean): Boolean {
-        if (isCreator) return true
-        return hasCheckIn(eventId, userId)
-    }
 
     /**
      * Por defecto, si no hay encuentros registrados, permitir puntuar a todos
@@ -292,7 +283,7 @@ class EncounterRepository @Inject constructor(
             
             Result.success(hasCheckins)
         } catch (e: Exception) {
-            Log.e(TAG, "Error checking enforcement", e)
+            AppLogger.e(TAG, "Error checking enforcement", e)
             Result.success(false) // Por defecto, no enforceamos en caso de error
         }
     }

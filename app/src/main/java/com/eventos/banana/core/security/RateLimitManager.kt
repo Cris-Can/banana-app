@@ -1,11 +1,10 @@
 package com.eventos.banana.core.security
 
-import com.google.firebase.functions.FirebaseFunctions
-import com.google.firebase.ktx.Firebase
-import com.google.firebase.functions.ktx.functions
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.functions.FirebaseFunctions
 import kotlinx.coroutines.tasks.await
-import timber.log.Timber
+import com.eventos.banana.core.logging.AppLogger
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -19,7 +18,8 @@ import javax.inject.Singleton
  */
 @Singleton
 class RateLimitManager @Inject constructor(
-    private val firebaseFunctions: FirebaseFunctions = Firebase.functions
+    private val firebaseFunctions: FirebaseFunctions,
+    private val firebaseAuth: FirebaseAuth
 ) {
     
     companion object {
@@ -47,8 +47,8 @@ class RateLimitManager @Inject constructor(
         internal const val CACHE_DURATION_MS = 5 * 60 * 1000L
     }
     
-    // Cache for rate limit status
-    private val rateLimitCache = mutableMapOf<String, RateLimitStatus>()
+    // Cache for rate limit status (thread-safe)
+    private val rateLimitCache = ConcurrentHashMap<String, RateLimitStatus>()
     
     /**
      * Check if an action is rate limited.
@@ -98,7 +98,7 @@ class RateLimitManager @Inject constructor(
             
             result
         } catch (e: Exception) {
-            Timber.e(e, "$TAG: Error al verificar rate limit para la acción: $action")
+            AppLogger.e(e, "$TAG: Error al verificar rate limit para la acción: $action")
             if (action in FAIL_CLOSED_ACTIONS) {
                 // Fail closed - denegar acciones sensibles si la verificación falla
                 RateLimitResult(
@@ -113,7 +113,7 @@ class RateLimitManager @Inject constructor(
             }
         }
     }
-    
+
     /**
      * Call the server-side rate limit check function.
      */
@@ -143,112 +143,15 @@ class RateLimitManager @Inject constructor(
         }
     }
     
-    /**
-     * Clear the rate limit cache for a specific action.
-     */
-    fun clearCache(action: String) {
-        val cacheKey = "${getCurrentUserId()}_$action"
-        rateLimitCache.remove(cacheKey)
-    }
-    
-    /**
-     * Clear all rate limit cache entries.
-     */
-    fun clearAllCache() {
-        rateLimitCache.clear()
-    }
     
     /**
      * Get current user ID for rate limit tracking.
      * Returns "anonymous" for unauthenticated users.
      */
     private fun getCurrentUserId(): String {
-        return FirebaseAuth.getInstance().currentUser?.uid ?: "anonymous"
+        return firebaseAuth.currentUser?.uid ?: "anonymous"
     }
-    
-    /**
-     * Validate password strength locally.
-     */
-    fun validatePasswordStrength(password: String): PasswordValidationResult {
-        val minLength = 8
-        val maxLength = 128
-        val hasUpperCase = password.any { it.isUpperCase() }
-        val hasLowerCase = password.any { it.isLowerCase() }
-        val hasNumbers = password.any { it.isDigit() }
-        val hasSpecialChar = password.any { !it.isLetterOrDigit() }
 
-        val errors = mutableListOf<String>()
-
-        if (password.length < minLength) {
-            errors.add("Password must be at least $minLength characters long")
-        }
-        if (password.length > maxLength) {
-            errors.add("Password must not exceed $maxLength characters")
-        }
-        if (!hasUpperCase) {
-            errors.add("Password must contain at least one uppercase letter")
-        }
-        if (!hasLowerCase) {
-            errors.add("Password must contain at least one lowercase letter")
-        }
-        if (!hasNumbers) {
-            errors.add("Password must contain at least one number")
-        }
-        if (!hasSpecialChar) {
-            errors.add("Password must contain at least one special character")
-        }
-
-        val commonPatterns = listOf(
-            Regex("(?i)^(password|123456|12345678|qwerty|abc123)"),
-            Regex("(.)\\1{2,}") // Same character repeated 3+ times
-        )
-
-        for (pattern in commonPatterns) {
-            if (pattern.containsMatchIn(password)) {
-                errors.add("Password contains a common or weak pattern")
-                break
-            }
-        }
-
-        val isValid = errors.isEmpty()
-        val conditionsMet = listOf(hasUpperCase, hasLowerCase, hasNumbers, hasSpecialChar, password.length >= 12).count { it }
-        val strength = if (isValid) Math.min(5, conditionsMet) else 0
-
-        return PasswordValidationResult(
-            isValid = isValid,
-            strength = strength,
-            errors = errors
-        )
-    }
-    
-    /**
-     * Record a profile view with rate limiting.
-     */
-    suspend fun recordProfileView(targetUserId: String): ProfileViewResult {
-        return try {
-            val data = hashMapOf("targetUid" to targetUserId)
-            
-            val result = firebaseFunctions
-                .getHttpsCallable("recordProfileView")
-                .call(data)
-                .await()
-            
-            val responseData = result.data as? Map<*, *>
-            
-            ProfileViewResult(
-                success = responseData?.get("success") as? Boolean ?: false,
-                remaining = (responseData?.get("remaining") as? Number)?.toInt(),
-                message = responseData?.get("message") as? String
-            )
-        } catch (e: Exception) {
-            Timber.e(e, "$TAG: Failed to record profile view")
-            ProfileViewResult(
-                success = false,
-                remaining = null,
-                message = "Error al registrar la vista de perfil"
-            )
-        }
-    }
 }
 
 /**
@@ -288,21 +191,3 @@ private data class RateLimitStatus(
         return System.currentTimeMillis() - cachedAt > RateLimitManager.CACHE_DURATION_MS
     }
 }
-
-/**
- * Result of password validation.
- */
-data class PasswordValidationResult(
-    val isValid: Boolean,
-    val strength: Int,
-    val errors: List<String>
-)
-
-/**
- * Result of profile view recording.
- */
-data class ProfileViewResult(
-    val success: Boolean,
-    val remaining: Int? = null,
-    val message: String? = null
-)

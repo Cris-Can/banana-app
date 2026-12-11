@@ -9,11 +9,9 @@
 /.idea/assetWizardSettings.xml
 .DS_Store
 /build
-/core/data/build/
-/core/ui/build/
 release/
 .firebase/
-com/
+/com/
 __pycache__/
 /captures
 .externalNativeBuild
@@ -40,3 +38,18 @@ keystore.properties
 release_retry.log
 kotlin_error.log
 play_store_api_key.json
+
+# 🧰 Artefactos locales de build / IDE
+.kotlin/
+*.hprof
+hs_err_pid*
+replay_pid*
+
+# 🔒 Secretos y credenciales (defensivo)
+.env
+.env.*
+!.env.example
+*.p8
+*.cer
+*.der
+*.b64

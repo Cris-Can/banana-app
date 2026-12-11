@@ -1,5 +1,6 @@
 package com.eventos.banana.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -112,7 +113,7 @@ fun BananaOutlinedButton(
         colors = ButtonDefaults.outlinedButtonColors(
             contentColor = contentColor
         ),
-        border = androidx.compose.foundation.BorderStroke(
+        border = BorderStroke(
             1.dp,
             if (enabled) contentColor else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
         )

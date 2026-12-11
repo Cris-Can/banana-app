@@ -3,6 +3,7 @@ package com.eventos.banana.util
 import android.content.Context
 import android.media.MediaRecorder
 import android.os.Build
+import com.eventos.banana.core.logging.AppLogger
 import java.io.File
 
 class AudioRecorderHelper(private val context: Context) {
@@ -46,7 +47,7 @@ class AudioRecorderHelper(private val context: Context) {
                 start()
             }
         } catch (e: Exception) {
-            android.util.Log.e("AudioRecorder", "Failed to start recording", e)
+            AppLogger.e(e, "Failed to start recording")
             recorder?.release()
             recorder = null
         }
@@ -85,7 +86,9 @@ class AudioRecorderHelper(private val context: Context) {
                 stop()
                 release()
             }
-        } catch (e: Exception) {}
+        } catch (e: Exception) {
+            AppLogger.e(e, "AudioRecorderHelper: error stopping recorder during cancel")
+        }
         recorder = null
         audioFile?.delete()
     }

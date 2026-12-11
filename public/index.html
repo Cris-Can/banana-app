@@ -7,15 +7,17 @@
     <meta name="description" content="Descubre y crea eventos sociales cerca de ti. Descarga +panoramas gratis.">
     
     <!-- Open Graph (para WhatsApp, Instagram, etc.) -->
-    <meta property="og:title" content="+panoramas 🍌">
+    <meta property="og:title" content="+panoramas">
     <meta property="og:description" content="Descubre y crea eventos sociales cerca de ti">
     <meta property="og:type" content="website">
-    <meta property="og:url" content="https://bananaapp-aa46e.web.app">
+    <meta property="og:url" content="https://eventos.banana.app">
+    <meta property="og:image" content="https://eventos.banana.app/icon_play_store.png">
     
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary">
-    <meta name="twitter:title" content="+panoramas 🍌">
+    <meta name="twitter:title" content="+panoramas">
     <meta name="twitter:description" content="Descubre y crea eventos sociales cerca de ti">
+    <meta name="twitter:image" content="https://eventos.banana.app/icon_play_store.png">
 
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -33,7 +35,7 @@
             padding: 32px;
             max-width: 420px;
         }
-        .logo { font-size: 80px; margin-bottom: 16px; }
+        .logo { width: 120px; height: 120px; margin-bottom: 16px; border-radius: 24px; }
         h1 { font-size: 32px; margin-bottom: 8px; }
         .subtitle { color: #adb5bd; font-size: 16px; margin-bottom: 32px; }
         .btn {
@@ -71,7 +73,7 @@
             if (path.startsWith('/event/')) {
                 var eventId = path.replace('/event/', '');
                 // Intent URI para abrir la app directamente
-                var intentUri = 'intent://bananaapp-aa46e.web.app/event/' + eventId +
+                var intentUri = 'intent://eventos.banana.app/event/' + eventId +
                     '#Intent;scheme=https;package=com.eventos.banana;end';
                 window.location.href = intentUri;
                 // Fallback: si no se abre en 2s, redirigir a Play Store
@@ -81,7 +83,7 @@
 
             } else if (path.startsWith('/reset-password')) {
                 // Construir Intent URI preservando el oobCode en la query string
-                var intentUri = 'intent://bananaapp-aa46e.web.app/reset-password' + search +
+                var intentUri = 'intent://eventos.banana.app/reset-password' + search +
                     '#Intent;scheme=https;package=com.eventos.banana;end';
                 window.location.href = intentUri;
                 // Fallback: si no se abre en 2s, redirigir a Play Store
@@ -94,13 +96,13 @@
 </head>
 <body>
     <div class="container">
-        <div class="logo">🍌</div>
+        <img src="/icon_play_store.png" alt="+panoramas" class="logo">
         <h1>+panoramas</h1>
         <p class="subtitle">Descubre y crea eventos sociales cerca de ti</p>
         <a href="https://play.google.com/store/apps/details?id=com.eventos.banana" class="btn">
             📲 Descargar en Play Store
         </a>
-        <p class="social">📸 @getbananaapp</p>
+        <p class="social">📸 @maspanoramas</p>
         <a href="/privacy.html" class="link-privacy">🔒 Políticas de Privacidad y Términos de Servicio</a>
         <p style="margin-top: 32px;">
             <a href="/privacy.html#eliminacion-cuenta" style="color: #adb5bd; font-size: 13px; text-decoration: underline;">

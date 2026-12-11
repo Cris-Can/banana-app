@@ -22,7 +22,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.eventos.banana.R
 import com.eventos.banana.ui.components.BananaCard
-import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -120,7 +122,7 @@ fun UserRatingsScreen(
                         if (uiState.viewerProfile?.isGold != true) {
                             // Banner de Saldo
                             val expiryDate = if (uiState.creditsExpiry > 0) {
-                                SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date(uiState.creditsExpiry))
+                                DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.getDefault()).format(Instant.ofEpochMilli(uiState.creditsExpiry).atZone(ZoneId.systemDefault()).toLocalDate())
                             } else {
                                 "-"
                             }
@@ -224,8 +226,8 @@ fun RatingItemCard(
     onGoGold: () -> Unit
 ) {
     val rating = item.rating
-    val dateFormat = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
-    val dateStr = dateFormat.format(Date(rating.timestamp))
+    val dateFormat = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.getDefault())
+    val dateStr = dateFormat.format(Instant.ofEpochMilli(rating.timestamp).atZone(ZoneId.systemDefault()).toLocalDate())
 
     BananaCard {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

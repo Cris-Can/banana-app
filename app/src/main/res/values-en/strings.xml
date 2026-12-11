@@ -43,6 +43,11 @@
     <string name="auth_city_placeholder">Tap to search...</string>
     <string name="auth_location_selected">📍 Selected Location: %1$s (%2$s)</string>
     <string name="auth_register_success">✅ Account created! Check your email to verify before logging in.</string>
+
+    <string name="auth_accept_terms">I accept the</string>
+    <string name="auth_terms_link">Privacy Policy</string>
+    <string name="auth_and">and</string>
+    <string name="auth_terms_of_service">Terms of Service</string>
     <string name="auth_apodo_label">Nickname</string>
     <string name="auth_detecting_location">Detecting location...</string>
     <string name="auth_location_not_detected">Location not detected</string>
@@ -137,6 +142,12 @@
     <!-- NOTIFICATIONS -->
     <string name="notifications_title">Notifications</string>
     <string name="notifications_empty">You have no notifications</string>
+    <string name="settings_retention_title">Auto Cleanup</string>
+    <string name="settings_retention_desc">Delete notifications and profile views after:</string>
+    <string name="settings_retention_1d">1 day</string>
+    <string name="settings_retention_3d">3 days</string>
+    <string name="settings_retention_7d">7 days</string>
+    <string name="settings_retention_days">%1$d days</string>
 
     <!-- RATING -->
     <string name="rating_title">Rate user</string>
@@ -150,6 +161,10 @@
     <string name="friends_title">Friends</string>
     <string name="friends_tab_requests">Requests</string>
     <string name="friends_tab_suggestions">Suggestions</string>
+    <string name="friends_tab_sent">Sent</string>
+    <string name="friends_reject">Reject</string>
+    <string name="friends_cancel">Cancel</string>
+    <string name="friends_empty_sent">No pending sent requests.</string>
 
     <!-- GUIDE OVERLAY (Tutorial) -->
     <string name="guide_welcome_title">Welcome to +panoramas! 🍌</string>
@@ -230,12 +245,12 @@
     <string name="stats_attendance_rate">Attendance Rate: %1$d%%</string>
 
     <!-- ONBOARDING -->
-    <string name="onboarding_title_1">Exclusive Events</string>
-    <string name="onboarding_desc_1">Discover unique activities near you or create your own in seconds. No hassle!</string>
-    <string name="onboarding_title_2">Real Community</string>
-    <string name="onboarding_desc_2">Only real profiles. Your safety is our priority so you can enjoy with peace of mind.</string>
-    <string name="onboarding_title_3">Your Reputation Matters</string>
-    <string name="onboarding_desc_3">Be a great attendee, receive ratings and stand out as a \'Top Panorama\' in your city.</string>
+    <string name="onboarding_title_1">Create and Discover Events</string>
+    <string name="onboarding_desc_1">Organize hangouts in seconds or find unique events near you. Public or private.</string>
+    <string name="onboarding_title_2">Verified Community</string>
+    <string name="onboarding_desc_2">Only real profiles with verified email. Reports, moderation, and bans for a safe community.</string>
+    <string name="onboarding_title_3">Your Reputation Defines You</string>
+    <string name="onboarding_desc_3">After each event, participants rate each other. Earn badges like 🍌 Top Panorama or ⭐ Reliable, and climb your city\'s ranking.</string>
     <string name="onboarding_title_4">Your City, Your Wall</string>
     <string name="onboarding_desc_4">+panoramas uses your location to show you what\'s happening nearby. Enable it for the best experience!</string>
     <string name="onboarding_enable_start">Enable and Get Started</string>
@@ -245,7 +260,7 @@
     <string name="app_icon_customize">Customize your +panoramas</string>
     <string name="app_icon_description">Choose how the app looks on your phone.</string>
     <string name="app_icon_active">Active</string>
-    <string name="app_icon_classic">Classic</string>
+    <string name="app_icon_classic">Neon Sunset</string>
     <string name="app_icon_gold">Gold</string>
     <string name="app_icon_neon">Neon</string>
     <string name="app_icon_dark">Dark</string>
@@ -261,6 +276,9 @@
     <string name="map_address_optional">Address (optional)</string>
     <string name="map_event_location_title">Event Location</string>
     <string name="map_open_google_maps">Open in Google Maps</string>
+    <string name="map_search_placeholder">Search place...</string>
+    <string name="map_search_desc">Search</string>
+    <string name="map_clear_desc">Clear</string>
     <string name="common_back_nav">Back</string>
     <string name="common_confirm_nav">Confirm</string>
 
@@ -467,10 +485,7 @@
     <string name="sub_teatro">Theater</string>
     <string name="sub_museo">Museum</string>
     <string name="sub_concierto">Concert</string>
-    <string name="sub_arte">Art</string>
     <string name="sub_standup">Stand-up</string>
-    <string name="sub_lectura">Reading</string>
-    <string name="sub_musica_vivo">Live Music</string>
 
     <!-- SUBCATEGORIES: EDUCATIVO -->
     <string name="sub_taller">Workshop</string>
@@ -517,10 +532,22 @@
     <!-- RATING BADGES -->
     <string name="badge_perfect_attendee">Perfect Attendee</string>
     <string name="badge_new_user">New User</string>
-    <string name="badge_top_banana">Top Panorama</string>
+    <string name="badge_top_panorama">Top Panorama</string>
     <string name="badge_reliable">Reliable</string>
     <string name="badge_good">Good</string>
-    <string name="badge_developing">Developing</string>
+    <string name="badge_novice">Novice</string>
+    <string name="badge_caution">Caution</string>
+
+    <string name="rating_badge_perfect">🏆 Perfect</string>
+    <string name="rating_badge_reliable">🍌 Reliable</string>
+    <string name="rating_badge_good">⭐ Good</string>
+    <string name="rating_badge_ok">👍 OK</string>
+    <string name="rating_badge_new">🌱 New</string>
+    <string name="rating_badge_caution">⚠️ Caution</string>
+    <string name="rating_badge_streak">🍌💫 Legend</string>
+
+    <string name="rating_tooltip_average">Average: %1$s</string>
+    <string name="rating_tooltip_count">%1$d ratings</string>
 
     <!-- NOTIFICATION TEMPLATES -->
     <string name="notif_new_event_title">New event in %1$s</string>

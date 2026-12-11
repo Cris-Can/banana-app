@@ -15,13 +15,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import android.app.Activity
+import com.eventos.banana.core.logging.AppLogger
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.eventos.banana.ui.theme.PanoramasGold
-import com.eventos.banana.ui.monetization.BillingViewModel
 import androidx.compose.ui.res.stringResource
+import com.eventos.banana.R
 import com.eventos.banana.data.repository.BillingRepository
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -35,7 +37,7 @@ fun BananaGoldScreen(
     val goldProduct = productDetails[BillingRepository.SUB_BANANA_GOLD]
     
     // Fallback price if loading or offline
-    val priceText = goldProduct?.subscriptionOfferDetails?.firstOrNull()?.pricingPhases?.pricingPhaseList?.firstOrNull()?.formattedPrice ?: stringResource(com.eventos.banana.R.string.banana_gold_fallback_price)
+    val priceText = goldProduct?.subscriptionOfferDetails?.firstOrNull()?.pricingPhases?.pricingPhaseList?.firstOrNull()?.formattedPrice ?: stringResource(R.string.banana_gold_fallback_price)
 
     Scaffold(
         containerColor = Color.Black,
@@ -45,7 +47,7 @@ fun BananaGoldScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 navigationIcon = {
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = stringResource(com.eventos.banana.R.string.common_close), tint = Color.White)
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.common_close), tint = Color.White)
                     }
                 }
             )
@@ -79,7 +81,7 @@ fun BananaGoldScreen(
             
             // TITLE
             Text(
-                stringResource(com.eventos.banana.R.string.banana_gold_title),
+                stringResource(R.string.banana_gold_title),
                 style = MaterialTheme.typography.headlineLarge.copy(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -89,25 +91,25 @@ fun BananaGoldScreen(
             Spacer(Modifier.height(8.dp))
             
             Text(
-                stringResource(com.eventos.banana.R.string.banana_gold_subtitle),
+                stringResource(R.string.banana_gold_subtitle),
                 style = MaterialTheme.typography.titleMedium.copy(color = Color.Gray)
             )
             
             Spacer(Modifier.height(40.dp))
             
             // BENEFITS
-            BenefitItem("🚀", stringResource(com.eventos.banana.R.string.banana_gold_fast_pass_title), stringResource(com.eventos.banana.R.string.banana_gold_fast_pass_desc))
+            BenefitItem("🚀", stringResource(R.string.banana_gold_fast_pass_title), stringResource(R.string.banana_gold_fast_pass_desc))
             Spacer(Modifier.height(16.dp))
-            BenefitItem("👀", stringResource(com.eventos.banana.R.string.banana_gold_views_title), stringResource(com.eventos.banana.R.string.banana_gold_views_desc))
+            BenefitItem("👀", stringResource(R.string.banana_gold_views_title), stringResource(R.string.banana_gold_views_desc))
             Spacer(Modifier.height(16.dp))
             BenefitItem(
                 "🎨", 
-                stringResource(com.eventos.banana.R.string.banana_gold_icons_title), 
-                stringResource(com.eventos.banana.R.string.banana_gold_icons_desc),
+                stringResource(R.string.banana_gold_icons_title), 
+                stringResource(R.string.banana_gold_icons_desc),
                 onClick = onNavigateToIcons
             )
             Spacer(Modifier.height(16.dp))
-            BenefitItem("💬", stringResource(com.eventos.banana.R.string.banana_gold_themes_title), stringResource(com.eventos.banana.R.string.banana_gold_themes_desc))
+            BenefitItem("💬", stringResource(R.string.banana_gold_themes_title), stringResource(R.string.banana_gold_themes_desc))
             
             Spacer(Modifier.weight(1f))
             
@@ -121,21 +123,21 @@ fun BananaGoldScreen(
             )
             
             Text(
-                stringResource(com.eventos.banana.R.string.banana_gold_cancel_anytime),
+                stringResource(R.string.banana_gold_cancel_anytime),
                 style = MaterialTheme.typography.bodySmall.copy(color = Color.Gray)
             )
             
             Spacer(Modifier.height(24.dp))
             
             // CTA
-            val context = androidx.compose.ui.platform.LocalContext.current
+            val context = LocalContext.current
             Button(
                 onClick = { 
-                    val activity = context as? android.app.Activity
+                    val activity = context as? Activity
                     if (activity != null) {
                         billingViewModel.buyGold(activity)
                     } else {
-                        android.util.Log.e("PanoramasGold", "Activity context not found")
+                        AppLogger.e("Activity context not found")
                     }
                 },
                 modifier = Modifier
@@ -148,7 +150,7 @@ fun BananaGoldScreen(
                 enabled = goldProduct != null 
             ) {
                 Text(
-                    stringResource(com.eventos.banana.R.string.banana_gold_cta_button),
+                    stringResource(R.string.banana_gold_cta_button),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                 )
             }
@@ -156,7 +158,7 @@ fun BananaGoldScreen(
             if (goldProduct == null) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    stringResource(com.eventos.banana.R.string.banana_gold_loading_price),
+                    stringResource(R.string.banana_gold_loading_price),
                     style = MaterialTheme.typography.bodySmall.copy(color = Color.Gray)
                 )
             }

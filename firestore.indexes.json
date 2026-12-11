@@ -217,6 +217,17 @@
                 }
             ]
         },
+        // users: leaderboard por score compuesto
+        {
+            "collectionGroup": "users",
+            "queryScope": "COLLECTION",
+            "fields": [
+                {
+                    "fieldPath": "score",
+                    "order": "DESCENDING"
+                }
+            ]
+        },
         // pending_external_events: consultas para panel de administración por status y fecha
         {
             "collectionGroup": "pending_external_events",
@@ -229,6 +240,36 @@
                 {
                     "fieldPath": "scrapedAt",
                     "order": "DESCENDING"
+                }
+            ]
+        },
+        // notifications: limpieza por userId + createdAt
+        {
+            "collectionGroup": "notifications",
+            "queryScope": "COLLECTION",
+            "fields": [
+                {
+                    "fieldPath": "userId",
+                    "order": "ASCENDING"
+                },
+                {
+                    "fieldPath": "createdAt",
+                    "order": "ASCENDING"
+                }
+            ]
+        },
+        // users: sugerencias por isProfileVisible + geohash
+        {
+            "collectionGroup": "users",
+            "queryScope": "COLLECTION",
+            "fields": [
+                {
+                    "fieldPath": "isProfileVisible",
+                    "order": "ASCENDING"
+                },
+                {
+                    "fieldPath": "geohash",
+                    "order": "ASCENDING"
                 }
             ]
         }

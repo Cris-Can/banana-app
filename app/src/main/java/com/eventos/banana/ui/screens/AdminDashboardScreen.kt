@@ -21,6 +21,7 @@ import com.eventos.banana.ui.admin.ReportsPanel
 import com.eventos.banana.ui.admin.VerificationsPanel
 import com.eventos.banana.ui.admin.ExternalEventsPanel
 import com.eventos.banana.ui.admin.MaintenancePanel
+import com.eventos.banana.ui.admin.AdminManagementPanel
 import com.eventos.banana.ui.admin.ApprovalDialog
 import androidx.compose.ui.platform.LocalUriHandler
 
@@ -132,6 +133,10 @@ fun AdminDashboardScreen(
             ExternalEventsPanel(extState, externalVm, onNavigateToMap)
 
             MaintenancePanel(toolsState, toolsVm)
+
+            HorizontalDivider()
+
+            AdminManagementPanel(toolsState, toolsVm)
         }
         
         ApprovalDialog(extState, externalVm, onNavigateToMap, categorias, uriHandler, context)

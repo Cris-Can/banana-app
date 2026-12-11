@@ -2,18 +2,25 @@ package com.eventos.banana.di
 
 import android.content.Context
 import android.content.SharedPreferences
-import com.eventos.banana.core.security.AppCheckHelper
-import com.eventos.banana.core.security.RateLimitManager
 import com.eventos.banana.util.AudioPlayerHelper
 import com.eventos.banana.util.AudioRecorderHelper
+import com.eventos.banana.util.LocationHelper
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.firestoreSettings
 import com.google.firebase.functions.FirebaseFunctions
-import com.google.firebase.functions.ktx.functions
-import com.google.firebase.ktx.Firebase
+import com.google.firebase.storage.FirebaseStorage
+import coil.ImageLoader
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import javax.inject.Singleton
 
 @Module
@@ -40,9 +47,9 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideFirestore(): com.google.firebase.firestore.FirebaseFirestore {
-        val firestore = com.google.firebase.firestore.FirebaseFirestore.getInstance()
-        val settings = com.google.firebase.firestore.firestoreSettings {
+    fun provideFirestore(): FirebaseFirestore {
+        val firestore = FirebaseFirestore.getInstance()
+        val settings = firestoreSettings {
             isPersistenceEnabled = true
         }
         firestore.firestoreSettings = settings
@@ -51,55 +58,49 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideFirebaseAuth(): com.google.firebase.auth.FirebaseAuth = 
-        com.google.firebase.auth.FirebaseAuth.getInstance()
+    fun provideFirebaseAuth(): FirebaseAuth = 
+        FirebaseAuth.getInstance()
 
     @Provides
     @Singleton
-    fun provideFirebaseStorage(): com.google.firebase.storage.FirebaseStorage = 
-        com.google.firebase.storage.FirebaseStorage.getInstance()
+    fun provideFirebaseStorage(): FirebaseStorage = 
+        FirebaseStorage.getInstance()
 
     @Provides
     @Singleton
-    fun provideFirebaseFunctions(): FirebaseFunctions = Firebase.functions
+    fun provideFirebaseFunctions(): FirebaseFunctions = FirebaseFunctions.getInstance()
 
     @Provides
     @Singleton
-    fun provideAppCheckHelper(
+    fun provideLocationHelper(
         @ApplicationContext context: Context
-    ): AppCheckHelper = AppCheckHelper(context)
-
-    @Provides
-    @Singleton
-    fun provideRateLimitManager(
-        firebaseFunctions: FirebaseFunctions
-    ): RateLimitManager = RateLimitManager(firebaseFunctions)
+    ): LocationHelper = LocationHelper(context)
 
     @ApplicationScope
     @Provides
     @Singleton
-    fun provideApplicationScope(): kotlinx.coroutines.CoroutineScope =
-        kotlinx.coroutines.CoroutineScope(
-            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO
+    fun provideApplicationScope(): CoroutineScope =
+        CoroutineScope(
+            SupervisorJob() + Dispatchers.IO
         )
 
     @Provides
     @Singleton
     fun provideImageLoader(
         @ApplicationContext context: Context
-    ): coil.ImageLoader = coil.ImageLoader.Builder(context)
+    ): ImageLoader = ImageLoader.Builder(context)
         .memoryCache {
-            coil.memory.MemoryCache.Builder(context)
+            MemoryCache.Builder(context)
                 .maxSizePercent(0.25)
                 .build()
         }
         .diskCache {
-            coil.disk.DiskCache.Builder()
+            DiskCache.Builder()
                 .directory(context.cacheDir.resolve("coil_image_cache"))
-                .maxSizeBytes(100L * 1024 * 1024) // 100 MB
+                .maxSizeBytes(100L * 1024 * 1024)
                 .build()
         }
         .crossfade(true)
-        .respectCacheHeaders(false) // Firebase Storage no envía headers de cache válidos
+        .respectCacheHeaders(false)
         .build()
 }

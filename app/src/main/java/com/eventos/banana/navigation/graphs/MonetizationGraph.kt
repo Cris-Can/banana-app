@@ -24,7 +24,10 @@ fun NavGraphBuilder.monetizationGraph(
     }
 
     composable(Screen.AppIcons.route) {
+        val profileUiState by sessionViewModel.profileUiState.collectAsState()
+        val isGold = profileUiState.profile?.isGold ?: false
         AppIconSelectorScreen(
+            isGold = isGold,
             onBack = { navController.popBackStack() }
         )
     }

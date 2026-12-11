@@ -12,13 +12,6 @@
 # Keep NotificationHelper to prevent stripping of channel constants
 -keep class com.eventos.banana.util.NotificationHelper { *; }
 
-# Firebase
--keep class com.google.firebase.** { *; }
--dontwarn com.google.firebase.**
-
-# Firebase App Check
--keep class com.google.firebase.appcheck.** { *; }
-
 # Firestore model classes (CRITICAL: prevents R8 from renaming fields used by CustomClassMapper)
 -keep class com.eventos.banana.domain.model.** { *; }
 -keepclassmembers class com.eventos.banana.domain.model.** { *; }
@@ -35,37 +28,6 @@
     ** get*();
     void set**(**);
 }
-
-# Google Maps
--keep class com.google.android.gms.maps.** { *; }
--dontwarn com.google.android.gms.maps.**
-
-# Google Places
--keep class com.google.android.libraries.places.** { *; }
--keepclassmembers class com.google.android.libraries.places.** { *; }
--keepclasseswithmembers class com.google.android.libraries.places.** { *; }
--dontwarn com.google.android.libraries.places.**
--keep class com.google.maps.places.** { *; }
--dontwarn com.google.maps.places.**
-
-# Coil (Image Loading)
--dontwarn coil.**
-
-# Keep Compose
--dontwarn androidx.compose.**
-
-# Billing
--keep class com.android.vending.billing.** { *; }
-
-# AdMob
--keep class com.google.android.gms.ads.** { *; }
-
-# Timber
--keep class timber.log.** { *; }
-
-# Hilt
--keep class dagger.hilt.** { *; }
--keep class com.google.dagger.hilt.** { *; }
 
 # BuildConfig (Secrets)
 -keep class com.eventos.banana.BuildConfig { *; }

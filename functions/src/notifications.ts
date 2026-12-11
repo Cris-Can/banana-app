@@ -76,6 +76,10 @@ export const onNotificationCreated = onDocumentCreated(
       case "EVENT_CANCELLED":
       case "EVENT_CLOSED":
       case "REMOVED_FROM_EVENT":
+      case "EVENT_MENTION":
+      case "EVENT_SHARED":
+      case "COLLABORATOR_INVITE":
+      case "COLLABORATOR_ACCEPTED":
         channelId = "banana_channel_01";
         break;
     }

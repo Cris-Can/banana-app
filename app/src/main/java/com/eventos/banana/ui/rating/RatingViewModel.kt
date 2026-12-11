@@ -3,8 +3,7 @@ package com.eventos.banana.ui.rating
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import androidx.lifecycle.viewModelScope
-import android.util.Log
-import timber.log.Timber
+import com.eventos.banana.core.logging.AppLogger
 import com.eventos.banana.data.repository.RatingRepository
 import com.eventos.banana.data.repository.UserRepository
 import com.eventos.banana.domain.model.EventType
@@ -19,7 +18,6 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import com.eventos.banana.data.repository.EncounterRepository
-import com.eventos.banana.domain.usecase.rating.GetPendingRatingsUseCase
 
 data class RatingUiState(
     val isLoading: Boolean = false,
@@ -41,8 +39,7 @@ class RatingViewModel @AssistedInject constructor(
     @Assisted("rating_participantIds") private val participantIds: List<String>,
     private val userRepository: UserRepository,
     private val ratingRepository: RatingRepository,
-    private val encounterRepo: EncounterRepository,
-    private val getPendingRatingsUseCase: GetPendingRatingsUseCase
+    private val encounterRepo: EncounterRepository
 ) : ViewModel() {
 
     @AssistedFactory
@@ -82,7 +79,7 @@ class RatingViewModel @AssistedInject constructor(
                 val encountersResult = encounterRepo.getEncountersForUser(eventId, currentUserId)
                 val metUsers = encountersResult.getOrNull().also {
                     if (it == null) {
-                        Timber.w(encountersResult.exceptionOrNull(), "Failed to load encounters for user $currentUserId in event $eventId")
+                        AppLogger.w(encountersResult.exceptionOrNull(), "Failed to load encounters for user $currentUserId in event $eventId")
                     }
                 } ?: emptyList()
                 
@@ -112,11 +109,11 @@ class RatingViewModel @AssistedInject constructor(
                 val alreadyRatedResult = ratingRepository.getAlreadyRatedUsers(eventId, currentUserId)
                 val alreadyRatedIds = alreadyRatedResult.getOrNull().also {
                     if (it == null) {
-                        Timber.e(alreadyRatedResult.exceptionOrNull(), "Failed to load already rated users for user $currentUserId in event $eventId")
+                        AppLogger.e(alreadyRatedResult.exceptionOrNull(), "Failed to load already rated users for user $currentUserId in event $eventId")
                     }
                 } ?: emptySet()
                 
-                Log.d("RatingViewModel", "Already rated IDs for event $eventId: $alreadyRatedIds")
+                AppLogger.d("Already rated IDs for event $eventId: $alreadyRatedIds")
                 
                 // Get pending users (normalizando los UIDs por seguridad extra)
                 val pendingUsers = filteredProfiles.filter { profile ->
@@ -165,7 +162,7 @@ class RatingViewModel @AssistedInject constructor(
                     val newUsersToRate = currentState.usersToRate.filter { it.uid.trim() != targetId }
                     val afterCount = newUsersToRate.size
                     
-                    Log.d("RatingViewModel", "Atomic update for $targetId. Size: $beforeCount -> $afterCount")
+                    AppLogger.d("Atomic update for $targetId. Size: $beforeCount -> $afterCount")
                     
                     currentState.copy(
                         isLoading = false,

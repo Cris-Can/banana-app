@@ -24,26 +24,27 @@ private data class GuideStep(
 
 private val steps = listOf(
     GuideStep("👤", "Tu Perfil",
-        "⬆️ Arriba a la izquierda — tu foto y nombre.\nToca para editar perfil, ver tu reputación y ajustes."),
-    GuideStep("🗺️", "Mapa / Lista",
-        "⬆️ Arriba a la derecha — el primer ícono cambia entre\nel mapa interactivo y la lista de eventos."),
-    GuideStep("🏷️", "Categorías",
-        "⬆️ Debajo de la barra superior — filtra eventos por tipo:\nFiesta, Deporte, Cultura, Comida y más."),
-    GuideStep("📍", "Radio de Búsqueda",
-        "📍 En el centro de la pantalla — ajusta el radio\npara ver eventos cerca de tu ubicación."),
-    GuideStep("🎯", "Centrar Mapa",
-        "⬇️ Abajo a la izquierda (sobre el botón +) —\nte devuelve a tu ubicación actual en el mapa."),
-    GuideStep("➕", "Crear Evento",
-        "⬇️ Abajo a la derecha — el botón + te permite\ncrear tu propio evento y compartirlo."),
+        "Arriba a la izquierda — tu foto y nombre.\nToca para editar tu perfil, ver reputación y ajustes."),
+    GuideStep("🗺️", "Explorar Eventos",
+        "Pantalla principal con mapa de eventos.\nToca un marcador para ver detalles del evento."),
+    GuideStep("🔄", "Mapa o Lista",
+        "Toca dos veces el ícono \"Explorar\" en la\nbarra inferior para alternar entre mapa y lista."),
     GuideStep("👥", "Amigos",
-        "⬆️ Arriba a la derecha (tercer ícono) —\ntoca para ver tus amigos y conectar con personas."),
-    GuideStep("🔍", "Búsqueda",
-        "⬆️ Arriba a la derecha (segundo ícono) — la lupa\nbusca eventos por título y usuarios por nickname.")
+        "Toca dos veces \"Mensajes\" en la barra inferior\npara ir directo a tu lista de amigos."),
+    GuideStep("📍", "Radio de Búsqueda",
+        "En el centro del mapa — ajusta el radio\npara ver eventos cerca de tu ubicación."),
+    GuideStep("🎯", "Centrar Mapa",
+        "Abajo a la izquierda (sobre el botón +) —\nte devuelve a tu ubicación actual en el mapa."),
+    GuideStep("➕", "Crear Evento",
+        "Abajo a la izquierda — el botón + te permite\ncrear tu propio evento y compartirlo."),
+    GuideStep("🔔", "Notificaciones",
+        "Arriba a la derecha — campana con badge.\nMantén presionada una notificación para eliminarla.")
 )
 
 @Composable
-fun HomeGuideOverlay(onDismiss: () -> Unit) {
+fun HomeGuideOverlay(onDismiss: (dontShowAgain: Boolean) -> Unit) {
     var currentStep by remember { mutableStateOf(0) }
+    var dontShowAgain by remember { mutableStateOf(false) }
     var overlayAlpha by remember { mutableStateOf(0f) }
     val animatedAlpha by animateFloatAsState(targetValue = overlayAlpha, label = "fade")
 
@@ -98,7 +99,7 @@ fun HomeGuideOverlay(onDismiss: () -> Unit) {
                             if (currentStep < steps.size - 1) {
                                 currentStep++
                             } else {
-                                onDismiss()
+                                onDismiss(dontShowAgain)
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1A1A1A)),
@@ -114,8 +115,22 @@ fun HomeGuideOverlay(onDismiss: () -> Unit) {
                         )
                     }
 
-                    TextButton(onClick = onDismiss) {
+                    TextButton(onClick = { onDismiss(dontShowAgain) }) {
                         Text("Saltar tutorial", color = Color.Gray)
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { dontShowAgain = !dontShowAgain }
+                            .padding(horizontal = 4.dp)
+                    ) {
+                        Checkbox(
+                            checked = dontShowAgain,
+                            onCheckedChange = { dontShowAgain = it }
+                        )
+                        Text("No mostrar de nuevo", style = MaterialTheme.typography.bodySmall, color = Color.DarkGray)
                     }
 
                     Text(

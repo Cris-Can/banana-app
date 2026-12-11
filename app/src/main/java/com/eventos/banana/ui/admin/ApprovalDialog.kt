@@ -1,7 +1,7 @@
 package com.eventos.banana.ui.admin
 
 import android.content.Context
-import java.util.Calendar
+import com.eventos.banana.core.logging.AppLogger
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -52,12 +52,12 @@ fun ApprovalDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.weight(1f).clickable {
-                                try { uriHandler.openUri(extState.approvalEventUrl) } catch (_: Exception) { }
+                                try { uriHandler.openUri(extState.approvalEventUrl) } catch (e: Exception) { AppLogger.w(e, "Failed to open event URL from text") }
                             }
                         )
                         Spacer(Modifier.width(4.dp))
                         TextButton(onClick = {
-                            try { uriHandler.openUri(extState.approvalEventUrl) } catch (_: Exception) { }
+                            try { uriHandler.openUri(extState.approvalEventUrl) } catch (e: Exception) { AppLogger.w(e, "Failed to open event URL from button") }
                         }) {
                             Text("🔗 Abrir", style = MaterialTheme.typography.labelSmall)
                         }
@@ -140,172 +140,30 @@ fun ApprovalDialog(
                 HorizontalDivider()
 
                 // Selector de fecha de inicio
-                val displayDate = extState.approvalStartAt.toLongOrNull()?.let { ts ->
-                    try {
-                        java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale("es", "CL"))
-                            .format(java.util.Date(ts))
-                    } catch (_: Exception) { null }
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = displayDate ?: "No definida",
-                        onValueChange = {},
-                        label = { Text("Fecha de inicio *") },
-                        modifier = Modifier.weight(1f),
-                        readOnly = true,
-                        singleLine = true,
-                        enabled = false
-                    )
-                    FilledIconButton(onClick = {
-                        val now = Calendar.getInstance()
-                        extState.approvalStartAt.toLongOrNull()?.let { now.timeInMillis = it }
-                        android.app.DatePickerDialog(
-                            context,
-                            { _, year, month, dayOfMonth ->
-                                val cal = Calendar.getInstance().apply {
-                                    set(Calendar.YEAR, year)
-                                    set(Calendar.MONTH, month)
-                                    set(Calendar.DAY_OF_MONTH, dayOfMonth)
-                                    set(Calendar.HOUR_OF_DAY, 0)
-                                    set(Calendar.MINUTE, 0)
-                                    set(Calendar.SECOND, 0)
-                                    set(Calendar.MILLISECOND, 0)
-                                }
-                                android.app.TimePickerDialog(
-                                    context,
-                                    { _, hourOfDay, minute ->
-                                        cal.set(Calendar.HOUR_OF_DAY, hourOfDay)
-                                        cal.set(Calendar.MINUTE, minute)
-                                        externalVm.updateApprovalStartAt(cal.timeInMillis.toString())
-                                    },
-                                    now.get(Calendar.HOUR_OF_DAY),
-                                    now.get(Calendar.MINUTE),
-                                    true
-                                ).show()
-                            },
-                            now.get(Calendar.YEAR),
-                            now.get(Calendar.MONTH),
-                            now.get(Calendar.DAY_OF_MONTH)
-                        ).show()
-                    }) {
-                        Text("📅", style = MaterialTheme.typography.titleMedium)
-                    }
-                }
+                DateTimePickerField(
+                    label = "Fecha de inicio *",
+                    timestampMs = extState.approvalStartAt,
+                    onTimestampChange = { externalVm.updateApprovalStartAt(it) },
+                    context = context
+                )
 
                 // Selector de fecha de término
-                val displayEndDate = extState.approvalEndAt.toLongOrNull()?.let { ts ->
-                    try {
-                        java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale("es", "CL"))
-                            .format(java.util.Date(ts))
-                    } catch (_: Exception) { null }
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = displayEndDate ?: "No definida",
-                        onValueChange = {},
-                        label = { Text("Fecha de término") },
-                        modifier = Modifier.weight(1f),
-                        readOnly = true,
-                        singleLine = true,
-                        enabled = false
-                    )
-                    FilledIconButton(onClick = {
-                        val now = Calendar.getInstance()
-                        extState.approvalEndAt.toLongOrNull()?.let { now.timeInMillis = it }
-                        android.app.DatePickerDialog(
-                            context,
-                            { _, year, month, dayOfMonth ->
-                                val cal = Calendar.getInstance().apply {
-                                    set(Calendar.YEAR, year)
-                                    set(Calendar.MONTH, month)
-                                    set(Calendar.DAY_OF_MONTH, dayOfMonth)
-                                    set(Calendar.HOUR_OF_DAY, 0)
-                                    set(Calendar.MINUTE, 0)
-                                    set(Calendar.SECOND, 0)
-                                    set(Calendar.MILLISECOND, 0)
-                                }
-                                android.app.TimePickerDialog(
-                                    context,
-                                    { _, hourOfDay, minute ->
-                                        cal.set(Calendar.HOUR_OF_DAY, hourOfDay)
-                                        cal.set(Calendar.MINUTE, minute)
-                                        externalVm.updateApprovalEndAt(cal.timeInMillis.toString())
-                                    },
-                                    now.get(Calendar.HOUR_OF_DAY),
-                                    now.get(Calendar.MINUTE),
-                                    true
-                                ).show()
-                            },
-                            now.get(Calendar.YEAR),
-                            now.get(Calendar.MONTH),
-                            now.get(Calendar.DAY_OF_MONTH)
-                        ).show()
-                    }) {
-                        Text("📅", style = MaterialTheme.typography.titleMedium)
-                    }
-                }
+                DateTimePickerField(
+                    label = "Fecha de término",
+                    timestampMs = extState.approvalEndAt,
+                    onTimestampChange = { externalVm.updateApprovalEndAt(it) },
+                    context = context
+                )
 
                 // Selector de fecha de expiración
-                val displayExpiresDate = extState.approvalExpiresAt.toLongOrNull()?.let { ts ->
-                    try {
-                        java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale("es", "CL"))
-                            .format(java.util.Date(ts))
-                    } catch (_: Exception) { null }
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = displayExpiresDate ?: "No definida (usará término)",
-                        onValueChange = {},
-                        label = { Text("Fecha de expiración") },
-                        modifier = Modifier.weight(1f),
-                        readOnly = true,
-                        singleLine = true,
-                        enabled = false
-                    )
-                    FilledIconButton(onClick = {
-                        val now = Calendar.getInstance()
-                        extState.approvalExpiresAt.toLongOrNull()?.let { now.timeInMillis = it }
-                        android.app.DatePickerDialog(
-                            context,
-                            { _, year, month, dayOfMonth ->
-                                val cal = Calendar.getInstance().apply {
-                                    set(Calendar.YEAR, year)
-                                    set(Calendar.MONTH, month)
-                                    set(Calendar.DAY_OF_MONTH, dayOfMonth)
-                                    set(Calendar.HOUR_OF_DAY, 0)
-                                    set(Calendar.MINUTE, 0)
-                                    set(Calendar.SECOND, 0)
-                                    set(Calendar.MILLISECOND, 0)
-                                }
-                                android.app.TimePickerDialog(
-                                    context,
-                                    { _, hourOfDay, minute ->
-                                        cal.set(Calendar.HOUR_OF_DAY, hourOfDay)
-                                        cal.set(Calendar.MINUTE, minute)
-                                        externalVm.updateApprovalExpiresAt(cal.timeInMillis.toString())
-                                    },
-                                    now.get(Calendar.HOUR_OF_DAY),
-                                    now.get(Calendar.MINUTE),
-                                    true
-                                ).show()
-                            },
-                            now.get(Calendar.YEAR),
-                            now.get(Calendar.MONTH),
-                            now.get(Calendar.DAY_OF_MONTH)
-                        ).show()
-                    }) {
-                        Text("📅", style = MaterialTheme.typography.titleMedium)
-                    }
-                }
+                DateTimePickerField(
+                    label = "Fecha de expiración",
+                    placeholder = "No definida (usará término)",
+                    timestampMs = extState.approvalExpiresAt,
+                    onTimestampChange = { externalVm.updateApprovalExpiresAt(it) },
+                    context = context
+                )
+
 
                 // +18 toggle
                 Row(
@@ -324,7 +182,7 @@ fun ApprovalDialog(
                     )
                 }
 
-                // ---- fin de selectores de fecha ----
+                // (eliminado - los date pickers ahora están en DateTimePickerField)
 
                 OutlinedTextField(
                     value = extState.approvalRegion,
@@ -375,6 +233,7 @@ fun ApprovalDialog(
                     externalVm.approveEvent(
                         extState.approvalPendingId,
                         mapOf(
+                            "description" to extState.approvalDescription,
                             "category" to extState.approvalCategory,
                             "region" to extState.approvalRegion,
                             "commune" to extState.approvalCommune,

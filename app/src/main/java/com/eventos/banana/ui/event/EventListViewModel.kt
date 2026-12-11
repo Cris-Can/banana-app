@@ -16,8 +16,10 @@ import com.eventos.banana.domain.model.ExactLocation
 import com.eventos.banana.domain.model.UserProfile
 import com.eventos.banana.util.AppConstants
 import com.eventos.banana.util.GeohashUtils
+import com.eventos.banana.core.logging.AppLogger
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -319,12 +321,12 @@ class EventListViewModel @Inject constructor(
             _searchRadiusKm.value = radius
             val loc = _userLocation.value
             if (loc == null) {
-                android.util.Log.d("EventListViewModel", "updateRadius=$radius → location es null, sin geohash")
+                AppLogger.d("updateRadius=$radius → location es null, sin geohash")
             }
             loc?.let {
                 val precision = GeohashUtils.getPrecisionForRadius(radius)
                 val geohash = GeohashUtils.encode(it.latitude, it.longitude, precision)
-                android.util.Log.d("EventListViewModel", "updateRadius=$radius precision=$precision geohash=$geohash lat=${it.latitude} lng=${it.longitude}")
+                AppLogger.d("updateRadius=$radius precision=$precision geohash=$geohash lat=${it.latitude} lng=${it.longitude}")
                 _queryParams.update { p -> p.copy(geohash = geohash, radiusKm = radius) }
             }
             resetPagination()
@@ -333,7 +335,8 @@ class EventListViewModel @Inject constructor(
                 try {
                     userRepository.updateSearchRadius(uid, radius)
                 } catch (e: Exception) {
-                    android.util.Log.e("EventListViewModel", "Error persisting radius", e)
+                    if (e is CancellationException) throw e
+                    AppLogger.e(e, "Error persisting radius")
                 }
             }
         }
@@ -365,13 +368,7 @@ class EventListViewModel @Inject constructor(
 
     fun searchAllRegions() = searchAllLocations()
 
-    fun updateCommune(commune: String?) {
-        android.util.Log.d("EventListViewModel", "updateCommune ignorado (modo global): $commune")
-    }
 
-    fun updateRegion(region: String?) {
-        android.util.Log.d("EventListViewModel", "updateRegion ignorado (modo global): $region")
-    }
 
     fun loadMore() {
         val state = _paginationState.value
@@ -426,11 +423,11 @@ class EventListViewModel @Inject constructor(
                         paramsAtLastFetch = currentParams
                     )
                 }.onFailure { error ->
-                    android.util.Log.e("EventListViewModel", "Error loading more: ${error.message}")
+                    AppLogger.e("Error loading more: ${error.message}")
                     _paginationState.value = state.copy(isLoadingMore = false)
                 }
             } catch (e: Exception) {
-                android.util.Log.e("EventListViewModel", "Error loading more: ${e.message}")
+                AppLogger.e("Error loading more: ${e.message}")
                 _paginationState.value = state.copy(isLoadingMore = false)
             }
         }
@@ -449,25 +446,26 @@ class EventListViewModel @Inject constructor(
 
     private fun loadUserSearchRadius() {
         val uid = authRepository.currentUid() ?: run {
-            android.util.Log.d("EventListViewModel", "loadUserSearchRadius: uid es null, no hay sesión activa")
+            AppLogger.d("loadUserSearchRadius: uid es null, no hay sesión activa")
             return
         }
         viewModelScope.launch {
             try {
                 val profile = userRepository.getUserProfile(uid)
                 val savedRadius = profile?.searchRadiusKm ?: AppConstants.DEFAULT_SEARCH_RADIUS_KM
-                android.util.Log.d("EventListViewModel", "loadUserSearchRadius: perfil.searchRadiusKm=${profile?.searchRadiusKm} → savedRadius=$savedRadius location=${_userLocation.value}")
+                AppLogger.d("loadUserSearchRadius: perfil.searchRadiusKm=${profile?.searchRadiusKm} → savedRadius=$savedRadius location=${_userLocation.value}")
                 if (savedRadius != _searchRadiusKm.value) {
                     _searchRadiusKm.value = savedRadius
                     _userLocation.value?.let { loc ->
                         val precision = GeohashUtils.getPrecisionForRadius(savedRadius)
                         val geohash = GeohashUtils.encode(loc.latitude, loc.longitude, precision)
-                        android.util.Log.d("EventListViewModel", "loadUserSearchRadius: recalculating geohash=$geohash precision=$precision")
+                        AppLogger.d("loadUserSearchRadius: recalculating geohash=$geohash precision=$precision")
                         _queryParams.update { it.copy(geohash = geohash, radiusKm = savedRadius) }
                     } ?: _queryParams.update { it.copy(radiusKm = savedRadius) }
                 }
             } catch (e: Exception) {
-                android.util.Log.e("EventListViewModel", "Error loading saved radius", e)
+                if (e is CancellationException) throw e
+                AppLogger.e(e, "Error loading saved radius")
             }
         }
     }
@@ -477,7 +475,8 @@ class EventListViewModel @Inject constructor(
             try {
                 eventModerationRepository.markFinishedEventsAsRatable()
             } catch (e: Exception) {
-                android.util.Log.e("EventListViewModel", "Failed to mark events", e)
+                if (e is CancellationException) throw e
+                AppLogger.e(e, "Failed to mark events")
             }
         }
     }
@@ -505,7 +504,10 @@ class EventListViewModel @Inject constructor(
                         results
                     )
                     results[0] <= maxRadiusMeters
-                } catch (e: Exception) { true }
+                } catch (e: Exception) {
+                    AppLogger.e(e, "isWithinRadius: distance calculation failed for event ${event.id}")
+                    false // fail-closed: si no podemos calcular distancia, no mostrar el evento
+                }
             } else true
 
             val matchesCategory = params.category == null || event.eventType == params.category

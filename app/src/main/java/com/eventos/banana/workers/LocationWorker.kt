@@ -5,21 +5,29 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.eventos.banana.util.LocationHelper
 import com.eventos.banana.data.repository.UserRepository
-import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import dagger.assisted.Assisted
+import com.google.firebase.auth.FirebaseAuth
 import dagger.assisted.AssistedInject
 import androidx.hilt.work.HiltWorker
 import com.eventos.banana.util.AppConstants
 import com.eventos.banana.util.GeohashUtils
+import com.eventos.banana.core.logging.AppLogger
 
 @HiltWorker
 class LocationWorker @AssistedInject constructor(
     @Assisted appContext: Context,
     @Assisted workerParams: WorkerParameters,
-    private val userRepository: UserRepository
+    private val userRepository: UserRepository,
+    private val locationHelper: LocationHelper,
+    private val firebaseAuth: FirebaseAuth
 ) : CoroutineWorker(appContext, workerParams) {
+
+    companion object {
+        const val RETRY_BACKOFF_DELAY_SECONDS = 30L
+        const val RETRY_BACKOFF_POLICY_NAME = "LINEAR"
+    }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         try {
@@ -31,14 +39,13 @@ class LocationWorker @AssistedInject constructor(
             }
 
             // 2. Get Current User
-            val uid = FirebaseAuth.getInstance().currentUser?.uid
+            val uid = firebaseAuth.currentUser?.uid
             if (uid.isNullOrBlank()) {
                 return@withContext Result.failure()
             }
 
             // 3. Detect Location
-            val helper = LocationHelper(context)
-            val location = helper.detectLocationFull()
+            val location = locationHelper.detectLocationFull()
             
             if (location != null) {
                 // 4. Update Firestore
@@ -58,16 +65,18 @@ class LocationWorker @AssistedInject constructor(
                 val profile = userRepository.getUserProfile(uid, forceRefresh = true)
                 if (profile != null) {
                     userRepository.syncNotificationTopics(profile)
+                } else {
+                    AppLogger.w("Profile is null, skipping notification topic sync for uid=$uid")
                 }
                 
-                android.util.Log.d("LocationWorker", "Location and topics updated in background: ${location.commune} ($geohash)")
+                AppLogger.d("Location and topics updated in background: ${location.commune} ($geohash)")
                 return@withContext Result.success()
             } else {
                 return@withContext Result.retry()
             }
 
         } catch (e: Exception) {
-            android.util.Log.e("LocationWorker", "Error updating location", e)
+            AppLogger.e(e, "Error updating location")
             return@withContext Result.failure()
         }
     }

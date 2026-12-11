@@ -27,18 +27,26 @@ import com.eventos.banana.util.AppIconManager
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppIconSelectorScreen(
+    isGold: Boolean,
     onBack: () -> Unit
 ) {
+    if (!isGold) {
+        LaunchedEffect(Unit) {
+            onBack()
+        }
+        return
+    }
+
     val context = LocalContext.current
     var currentIcon by remember { mutableStateOf(AppIconManager.getCurrentIcon(context)) }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(com.eventos.banana.R.string.app_icon_title)) },
+                title = { Text(stringResource(R.string.app_icon_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(com.eventos.banana.R.string.common_back_nav))
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back_nav))
                     }
                 }
             )
@@ -47,12 +55,12 @@ fun AppIconSelectorScreen(
         Column(modifier = Modifier.padding(padding).fillMaxSize().padding(16.dp)) {
             
             Text(
-                stringResource(com.eventos.banana.R.string.app_icon_customize),
+                stringResource(R.string.app_icon_customize),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                stringResource(com.eventos.banana.R.string.app_icon_description),
+                stringResource(R.string.app_icon_description),
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color.Gray
             )
@@ -64,7 +72,7 @@ fun AppIconSelectorScreen(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                items(AppIconManager.AppIcon.values()) { icon ->
+                items(AppIconManager.AppIcon.entries) { icon ->
                     AppIconItem(
                         icon = icon,
                         isSelected = icon == currentIcon,
@@ -136,7 +144,7 @@ fun AppIconItem(
             )
             if (isSelected) {
                 Text(
-                    stringResource(com.eventos.banana.R.string.app_icon_active),
+                    stringResource(R.string.app_icon_active),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary
                 )

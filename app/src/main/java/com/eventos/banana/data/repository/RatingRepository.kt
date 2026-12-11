@@ -3,10 +3,12 @@ package com.eventos.banana.data.repository
 import com.eventos.banana.domain.model.UserRating
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
-import android.util.Log
 
+import com.eventos.banana.core.logging.AppLogger
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class RatingRepository @Inject constructor(
     private val db: FirebaseFirestore,
     private val encounterRepo: EncounterRepository
@@ -71,10 +73,10 @@ class RatingRepository @Inject constructor(
                 .await()
 
             // ✅ Score aggregation now handled by Cloud Function onRatingCreated
-            Log.d(TAG, "Rating submitted: $fromUserId -> $toUserId = $score")
+            AppLogger.d(TAG, "Rating submitted: $fromUserId -> $toUserId = $score")
             Result.success(ratingId)
         } catch (e: Exception) {
-            Log.e(TAG, "Error submitting rating", e)
+            AppLogger.e(TAG, "Error submitting rating", e)
             Result.failure(e)
         }
     }
@@ -93,7 +95,7 @@ class RatingRepository @Inject constructor(
                 Result.success(0)
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Error getting credits", e)
+            AppLogger.e(TAG, "Error getting credits", e)
             Result.failure(e)
         }
     }
@@ -118,7 +120,7 @@ class RatingRepository @Inject constructor(
             }.await()
             if (success) Result.success(Unit) else Result.failure(Exception("Fallo al descontar crédito"))
         } catch (e: Exception) {
-            Log.e(TAG, "Error spending credit", e)
+            AppLogger.e(TAG, "Error spending credit", e)
             Result.failure(e)
         }
     }
@@ -151,7 +153,7 @@ class RatingRepository @Inject constructor(
             
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e(TAG, "Error anonymizing rating", e)
+            AppLogger.e(TAG, "Error anonymizing rating", e)
             Result.failure(e)
         }
     }
@@ -182,7 +184,7 @@ class RatingRepository @Inject constructor(
             
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e(TAG, "Error revealing rating", e)
+            AppLogger.e(TAG, "Error revealing rating", e)
             Result.failure(e)
         }
     }
@@ -200,10 +202,10 @@ class RatingRepository @Inject constructor(
                 doc.getString("toUserId")?.trim()
             }.toSet()
 
-            Log.d(TAG, "Direct fetch already rated: $alreadyRated for event $eventId")
+            AppLogger.d(TAG, "Direct fetch already rated: $alreadyRated for event $eventId")
             Result.success(alreadyRated)
         } catch (e: Exception) {
-            Log.e(TAG, "Error directly fetching already rated users", e)
+            AppLogger.e(TAG, "Error directly fetching already rated users", e)
             Result.failure(e)
         }
     }
@@ -245,11 +247,11 @@ class RatingRepository @Inject constructor(
                 )
                 .await()
 
-            // ✅ Score recalculation now handled by Cloud Function onRatingCreated
-            Log.d(TAG, "Rating edited: $ratingId")
+            // ✅ Score recalculation handled by Cloud Function onRatingUpdated
+            AppLogger.d(TAG, "Rating edited: $ratingId")
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e(TAG, "Error editing rating", e)
+            AppLogger.e(TAG, "Error editing rating", e)
             Result.failure(e)
         }
     }
@@ -288,10 +290,10 @@ class RatingRepository @Inject constructor(
                 }
             }
 
-            Log.d(TAG, "Fetched ${ratings.size} ratings for user $userId")
+            AppLogger.d(TAG, "Fetched ${ratings.size} ratings for user $userId")
             Result.success(Pair(ratings, lastVisible))
         } catch (e: Exception) {
-            Log.e(TAG, "Error fetching user ratings", e)
+            AppLogger.e(TAG, "Error fetching user ratings", e)
             Result.failure(e)
         }
     }
@@ -311,10 +313,10 @@ class RatingRepository @Inject constructor(
                 UserRating.fromMap(doc.data ?: emptyMap())
             }
 
-            Log.d(TAG, "Fetched ${ratings.size} ratings for event $eventId")
+            AppLogger.d(TAG, "Fetched ${ratings.size} ratings for event $eventId")
             Result.success(ratings)
         } catch (e: Exception) {
-            Log.e(TAG, "Error fetching event ratings", e)
+            AppLogger.e(TAG, "Error fetching event ratings", e)
             Result.failure(e)
         }
     }
@@ -354,14 +356,14 @@ class RatingRepository @Inject constructor(
                     .getOrDefault(false)
                 
                 if (!hasEncounter) {
-                    Log.d(TAG, "Cannot rate: no encounter confirmed with $targetUserId")
+                    AppLogger.d(TAG, "Cannot rate: no encounter confirmed with $targetUserId")
                     return Result.success(false)
                 }
             }
 
             Result.success(true)
         } catch (e: Exception) {
-            Log.e(TAG, "Error checking if user can rate", e)
+            AppLogger.e(TAG, "Error checking if user can rate", e)
             Result.failure(e)
         }
     }
@@ -404,39 +406,22 @@ class RatingRepository @Inject constructor(
                 .await()
             
             if (skipResult.exists()) {
-                Log.d(TAG, "User $currentUserId skipped rating for event $eventId")
+                AppLogger.d(TAG, "User $currentUserId skipped rating for event $eventId")
                 return Result.success(emptyList()) // Nada pendiente si saltó
             }
 
             // Filtrar los ya puntuados
             val pending = usersToRate.filter { it !in alreadyRated }
 
-            Log.d(TAG, "Users to rate in event $eventId: ${pending.size}")
+            AppLogger.d(TAG, "Users to rate in event $eventId: ${pending.size}")
             Result.success(pending)
         } catch (e: Exception) {
-            Log.e(TAG, "Error getting users to rate", e)
+            AppLogger.e(TAG, "Error getting users to rate", e)
             Result.failure(e)
         }
     }
     
-    /**
-     * LEGACY: Check if user already rated (backward compatibility)
-     */
-    suspend fun hasUserRated(eventId: String, fromUserId: String, toUserId: String): Boolean {
-        return try {
-            val snapshot = db.collection(COLLECTION_RATINGS)
-                .whereEqualTo("fromUserId", fromUserId)
-                .whereEqualTo("toUserId", toUserId)
-                .whereEqualTo("eventId", eventId)
-                .limit(1)
-                .get()
-                .await()
-            !snapshot.isEmpty
-        } catch (e: Exception) {
-            Log.e(TAG, "Error checking if user rated", e)
-            false
-        }
-    }
+
 
     /**
      * Omitir las calificaciones pendientes de un evento
@@ -452,10 +437,10 @@ class RatingRepository @Inject constructor(
                 ))
                 .await()
             
-            Log.d(TAG, "User $userId skipped event $eventId")
+            AppLogger.d(TAG, "User $userId skipped event $eventId")
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e(TAG, "Error skipping rating", e)
+            AppLogger.e(TAG, "Error skipping rating", e)
             Result.failure(e)
         }
     }
@@ -471,7 +456,7 @@ class RatingRepository @Inject constructor(
                 .await()
             Result.success(skipResult.exists())
         } catch (e: Exception) {
-            Log.e(TAG, "Error checking skipped rating", e)
+            AppLogger.e(TAG, "Error checking skipped rating", e)
             Result.failure(e)
         }
     }

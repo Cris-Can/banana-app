@@ -18,12 +18,12 @@ export interface AIExtractionResult {
 function buildEnrichPrompt(html: string, currentEvent: Record<string, any>): string {
   const missingFields: string[] = [];
   if (!currentEvent.title) missingFields.push("title");
+  if (!currentEvent.description || (typeof currentEvent.description === "string" && currentEvent.description.length < 50)) missingFields.push("description");
   if (!currentEvent.startAt) missingFields.push("startAt (fecha/hora de inicio)");
   if (!currentEvent.location) missingFields.push("location");
   if (!currentEvent.category || currentEvent.category === "OTRO") missingFields.push("category");
   if (!currentEvent.price) missingFields.push("price");
 
-  // Truncar HTML para ahorrar tokens (~4000 chars)
   const cleaned = html
     .replace(/<script[\s\S]*?<\/script>/gi, "")
     .replace(/<style[\s\S]*?<\/style>/gi, "")
@@ -31,8 +31,7 @@ function buildEnrichPrompt(html: string, currentEvent: Record<string, any>): str
     .replace(/<footer[\s\S]*?<\/footer>/gi, "")
     .replace(/<header[\s\S]*?<\/header>/gi, "")
     .replace(/\s+/g, " ")
-    .trim()
-    .substring(0, 4000);
+    .trim();
 
   return `Eres un extractor de datos de eventos. Dado el HTML de una página, extrae SOLO los campos que están faltando.
 
@@ -40,7 +39,7 @@ Campos a extraer: ${missingFields.join(", ")}
 
 Reglas:
 - startAt: devuelve timestamp en milisegundos (ej: 1750000000000). Si ves "15 de Junio de 2025 a las 19:00", calcula el timestamp.
-- category: una de: CONCIERTO, FESTIVAL, CHARLA, TALLER, TEATRO, CINE, DEPORTE, FERIA, MUSICA, ARTE, GASTRONOMIA, OTRO
+- category: una de: CONCIERTO, FESTIVAL, CHARLA, TALLER, TEATRO, CINE, DEPORTE, FERIA, MUSICA, ARTE, GASTRONOMIA, EXPO, BIENESTAR, TECNOLOGIA, HACKATHON, OTRO
 - price: incluye moneda si visible (ej: "$15.000", "Gratis")
 - Si un campo no está visible en el HTML, devuelve null.
 - Responde ÚNICAMENTE con JSON, sin texto adicional.
@@ -63,7 +62,7 @@ async function callGemini(prompt: string): Promise<string | null> {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.1, maxOutputTokens: 512 },
+          generationConfig: { temperature: 0.1, maxOutputTokens: 1024 },
         }),
       }
     );
@@ -97,7 +96,7 @@ async function callGroq(prompt: string, model: string): Promise<string | null> {
         model: modelName,
         messages: [{ role: "user", content: prompt }],
         temperature: 0.1,
-        max_tokens: 512,
+        max_tokens: 1024,
       }),
     });
     if (!res.ok) {

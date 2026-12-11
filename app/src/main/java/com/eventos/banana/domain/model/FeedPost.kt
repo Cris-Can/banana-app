@@ -16,7 +16,8 @@ data class FeedPost(
     val replyToId: String? = null,
     val replyToNickname: String? = null,
     val replyToContent: String? = null,
-    val replyToUserId: String? = null
+    val replyToUserId: String? = null,
+    val mentionedUserIds: List<String> = emptyList()
 ) {
     // Helper for UI - convert timestamp to Date safely
     val timestampAsDate: Date?

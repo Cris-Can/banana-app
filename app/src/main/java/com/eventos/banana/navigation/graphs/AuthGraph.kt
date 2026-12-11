@@ -11,6 +11,7 @@ import com.eventos.banana.ui.splash.SplashScreen
 import com.eventos.banana.ui.login.LoginScreen
 import com.eventos.banana.ui.login.EmailVerificationScreen
 import com.eventos.banana.navigation.Screen
+import com.eventos.banana.ui.onboarding.InterestSelectionScreen
 import androidx.fragment.app.FragmentActivity
 import kotlinx.coroutines.launch
 
@@ -29,8 +30,19 @@ fun NavGraphBuilder.authGraph(
             onFinish = {
                 sharedPreferences.edit().putBoolean("onboarding_seen_v2", true).apply()
                 hasSeenOnboarding.value = true
-                navController.navigate("home") {
+                navController.navigate(Screen.InterestSelection.route) {
                     popUpTo("onboarding") { inclusive = true }
+                }
+            }
+        )
+    }
+
+    composable(Screen.InterestSelection.route) {
+        com.eventos.banana.ui.onboarding.InterestSelectionScreen(
+            sessionViewModel = sessionViewModel,
+            onFinished = {
+                navController.navigate(Screen.Home.route) {
+                    popUpTo("interest_selection") { inclusive = true }
                 }
             }
         )
@@ -56,12 +68,12 @@ fun NavGraphBuilder.authGraph(
             onLogin = { email, password ->
                 sessionViewModel.login(email, password)
                 if (pendingEnableBiometric) {
-                    sessionViewModel.enableBiometricLogin(email, password)
+                    sessionViewModel.enableBiometricLogin(email)
                     pendingEnableBiometric = false
                 }
             },
-            onRegister = { email, pass, nick, birth, com, reg, country, lat, lng, invitationCode ->
-                sessionViewModel.register(email, pass, nick, birth, com, reg, country, lat, lng, invitationCode)
+            onRegister = { email, pass, nick, birth, com, reg, country, lat, lng, invitationCode, photoUri ->
+                sessionViewModel.register(email, pass, nick, birth, com, reg, country, lat, lng, invitationCode, photoUri)
             },
             onForgotPassword = sessionViewModel::resetPassword,
             hasBiometricCredentials = hasBiometric,
@@ -93,13 +105,13 @@ fun NavGraphBuilder.authGraph(
         EmailVerificationScreen(
             sessionViewModel = sessionViewModel,
             onVerified = {
-                navController.navigate("home") {
+                navController.navigate(Screen.Home.route) {
                     popUpTo("verification") { inclusive = true }
                 }
             },
             onLogout = {
                 sessionViewModel.logout()
-                navController.navigate("login") {
+                navController.navigate(Screen.Login.route) {
                     popUpTo(0) { inclusive = true }
                 }
             }

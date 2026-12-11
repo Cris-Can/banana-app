@@ -1,16 +1,24 @@
 package com.eventos.banana.data.repository
 
 import com.eventos.banana.core.security.RateLimitManager
-import com.eventos.banana.domain.model.*
-import com.google.firebase.firestore.FirebaseFirestore
+import com.eventos.banana.core.utils.safeCall
+import com.eventos.banana.core.utils.safeListCall
 import com.eventos.banana.data.remote.model.EventDto
+import com.eventos.banana.domain.model.*
+import com.google.firebase.firestore.FieldPath
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
-
+import com.eventos.banana.core.logging.AppLogger
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class EventRepository @Inject constructor(
     private val firestore: FirebaseFirestore,
     private val notificationRepository: NotificationRepository,
@@ -22,18 +30,17 @@ class EventRepository @Inject constructor(
     private val eventsCollection = firestore.collection("events")
 
     suspend fun createEvent(event: Event, imageBytes: ByteArray? = null): Result<Unit> {
-        // Rate limit: prevent spam event creation
         val rateLimitResult = rateLimitManager.checkRateLimit(RateLimitManager.ACTION_EVENT_CREATION)
         if (!rateLimitResult.success) {
             return Result.failure(
-                Exception("Demasiados eventos creados. Espera ${rateLimitResult.timeUntilReset} e inténtalo de nuevo.")
+                Exception("Demasiados eventos creados. Espera ${rateLimitResult.timeUntilReset} e int�ntalo de nuevo.")
             )
         }
 
         val docRef = eventsCollection.document()
         val imagePath = "events_covers/${docRef.id}.jpg"
-        
-        return try {
+
+        return safeCall("EventRepository", "createEvent") {
             var imageUrl: String? = null
             if (imageBytes != null && imageBytes.isNotEmpty()) {
                 val uploadResult = storageDataSource.uploadFile(imagePath, imageBytes)
@@ -51,10 +58,6 @@ class EventRepository @Inject constructor(
 
             val eventDto = EventDto.fromDomain(eventWithId)
             docRef.set(eventDto).await()
-            Result.success(Unit)
-
-        } catch (e: Exception) {
-            Result.failure(e)
         }
     }
 
@@ -67,7 +70,7 @@ class EventRepository @Inject constructor(
         val listener = eventsCollection.document(eventId)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    android.util.Log.e("EventRepository", "listenToEvent error: ${error.message}", error)
+                    AppLogger.e(error, "listenToEvent error: ${error.message}")
                     return@addSnapshotListener
                 }
                 val eventDto = snapshot?.toObject(EventDto::class.java)
@@ -82,55 +85,50 @@ class EventRepository @Inject constructor(
     // OBTENER EVENTO POR ID
     // =========================================================
     suspend fun getEventById(eventId: String): Result<Event> {
-        return try {
+        return safeCall("EventRepository", "getEventById") {
             val snapshot = eventsCollection.document(eventId).get().await()
             val eventDto = snapshot.toObject(EventDto::class.java)
-                ?: return Result.failure(Exception("Evento no encontrado"))
-
-            Result.success(eventDto.toDomain())
-        } catch (e: Exception) {
-            Result.failure(e)
+                ?: throw Exception("Evento no encontrado")
+            eventDto.toDomain()
         }
     }
 
     // =========================================================
     // CONSULTAS PARA PERFIL DE USUARIO
     // =========================================================
-    suspend fun getEventsByCreatorId(creatorId: String, source: com.google.firebase.firestore.Source = com.google.firebase.firestore.Source.DEFAULT): List<Event> {
-        return try {
-            val snapshot = eventsCollection
+    suspend fun getEventsByCreatorId(creatorId: String, source: Source = Source.DEFAULT): List<Event> {
+        return safeListCall("EventRepository", "getEventsByCreatorId") {
+            eventsCollection
                 .whereEqualTo("creatorId", creatorId)
-                .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
                 .limit(100)
                 .get(source).await()
-            snapshot.toObjects(EventDto::class.java).map { it.toDomain() }
-        } catch (e: Exception) {
-            emptyList()
+                .toObjects(EventDto::class.java)
+                .map { it.toDomain() }
         }
     }
 
-    suspend fun getEventsByParticipantId(participantId: String, source: com.google.firebase.firestore.Source = com.google.firebase.firestore.Source.DEFAULT): List<Event> {
-        return try {
-            val snapshot = eventsCollection
+    suspend fun getEventsByParticipantId(participantId: String, source: Source = Source.DEFAULT): List<Event> {
+        return safeListCall("EventRepository", "getEventsByParticipantId") {
+            eventsCollection
                 .whereArrayContains("approvedParticipants", participantId)
-                .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
                 .limit(100)
                 .get(source).await()
-            snapshot.toObjects(EventDto::class.java).map { it.toDomain() }
-        } catch (e: Exception) {
-            emptyList()
+                .toObjects(EventDto::class.java)
+                .map { it.toDomain() }
         }
     }
 
-    suspend fun getEventsByIds(eventIds: List<String>, source: com.google.firebase.firestore.Source = com.google.firebase.firestore.Source.DEFAULT): List<Event> {
+    suspend fun getEventsByIds(eventIds: List<String>, source: Source = Source.DEFAULT): List<Event> {
         if (eventIds.isEmpty()) return emptyList()
-        return try {
+        return safeListCall("EventRepository", "getEventsByIds") {
             if (eventIds.size <= 30) {
                 val chunks = eventIds.chunked(10)
                 val results = mutableListOf<Event>()
                 chunks.forEach { chunk ->
                     val snapshot = eventsCollection
-                        .whereIn(com.google.firebase.firestore.FieldPath.documentId(), chunk)
+                        .whereIn(FieldPath.documentId(), chunk)
                         .get(source).await()
                     results.addAll(snapshot.toObjects(EventDto::class.java).map { it.toDomain() })
                 }
@@ -138,8 +136,6 @@ class EventRepository @Inject constructor(
             } else {
                 emptyList()
             }
-        } catch (e: Exception) {
-            emptyList()
         }
     }
 
@@ -151,8 +147,7 @@ class EventRepository @Inject constructor(
         userId: String,
         answers: Map<String, String>
     ): Result<Unit> {
-        return try {
-
+        return safeCall("EventRepository", "requestJoinEventWithAnswers") {
             var creatorId = ""
             var eventTitle = ""
 
@@ -174,56 +169,47 @@ class EventRepository @Inject constructor(
                     event.rejectedParticipants.contains(userId) ||
                     (event.pendingRequests as? List<JoinRequest?>)?.filterNotNull()?.any { it.userId == userId } == true
                 ) {
-                    throw Exception("Solicitud inválida")
+                    throw Exception("Solicitud inv�lida")
                 }
 
                 creatorId = event.creatorId
                 eventTitle = event.title
-                
+
                 val request = JoinRequest(
                     userId = userId,
-                    userNickname = answers["_nickname"] ?: "Usuario", 
+                    userNickname = answers["_nickname"] ?: "Usuario",
                     answers = answers.filterKeys { !it.startsWith("_") },
                     createdAt = System.currentTimeMillis()
                 )
 
-                tx.update(
-                    ref,
-                    "pendingRequests",
-                    com.google.firebase.firestore.FieldValue.arrayUnion(request)
-                )
+                tx.update(ref, "pendingRequests", FieldValue.arrayUnion(request))
                 true
             }.await()
 
             if (!transactionSuccess) {
-                return Result.failure(Exception("Evento no encontrado"))
+                throw Exception("Evento no encontrado")
             }
 
             notificationRepository.sendNotification(
                 AppNotification(
                     userId = creatorId,
                     title = "Nueva solicitud",
-                    message = "Un usuario solicitó unirse a \"$eventTitle\"",
+                    message = "Un usuario solicit� unirse a \"$eventTitle\"",
                     eventId = eventId,
                     type = NotificationType.JOIN_REQUEST_SENT
                 )
             )
-
-            Result.success(Unit)
-
-        } catch (e: Exception) {
-            Result.failure(e)
         }
     }
 
     // =========================================================
-    // UNIRSE DIRECTAMENTE (EVENTOS PÚBLICOS)
+    // UNIRSE DIRECTAMENTE (EVENTOS P�BLICOS)
     // =========================================================
     suspend fun joinEventDirectly(
         eventId: String,
         userId: String
     ): Result<Unit> {
-        return try {
+        return safeCall("EventRepository", "joinEventDirectly") {
             var eventTitle = ""
             var participantsToNotify = emptyList<String>()
 
@@ -235,50 +221,40 @@ class EventRepository @Inject constructor(
                 if (event.status != EventStatus.OPEN) {
                     throw Exception("El evento no acepta participantes")
                 }
-                
+
                 if (!event.isPublic) {
-                    throw Exception("Este evento requiere aprobación manual")
+                    throw Exception("Este evento requiere aprobaci�n manual")
                 }
 
                 if (event.approvedParticipants.contains(userId)) {
-                    // Already joined, do nothing
                     return@runTransaction true
                 }
-                
+
                 if (event.approvedParticipants.size >= event.maxParticipants) {
                      throw Exception("Evento sin cupos")
                 }
 
-                tx.update(
-                    ref,
-                    "approvedParticipants",
-                    com.google.firebase.firestore.FieldValue.arrayUnion(userId)
-                )
-                
+                tx.update(ref, "approvedParticipants", FieldValue.arrayUnion(userId))
+
                 eventTitle = event.title
-                // Store list of participants to notify (excluding the new one)
                 participantsToNotify = event.approvedParticipants + event.creatorId
                 true
             }.await()
 
             if (!transactionSuccess) {
-                return Result.failure(Exception("Evento no encontrado"))
+                throw Exception("Evento no encontrado")
             }
-            
+
             if (participantsToNotify.isNotEmpty()) {
                 notificationHelper.notifyBatch(
                     participantIds = participantsToNotify,
                     excludeUserId = userId,
                     title = "Nuevo participante",
-                    message = "¡Un nuevo usuario se ha unido al evento \"$eventTitle\"!",
+                    message = "�Un nuevo usuario se ha unido al evento \"$eventTitle\"!",
                     eventId = eventId,
                     type = NotificationType.JOIN_APPROVED
                 )
             }
-            
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
         }
     }
 
@@ -289,7 +265,7 @@ class EventRepository @Inject constructor(
         eventId: String,
         userId: String
     ): Result<Unit> {
-        return try {
+        return safeCall("EventRepository", "approveParticipant") {
             var eventTitle = ""
             var participantsToNotify = emptyList<String>()
 
@@ -308,31 +284,25 @@ class EventRepository @Inject constructor(
 
                 eventTitle = event.title
 
-                // 🛡️ Sanitize first
                 @Suppress("UNCHECKED_CAST")
                 val safePending = (event.pendingRequests as? List<JoinRequest?>)?.filterNotNull() ?: emptyList()
-                
+
                 tx.update(
                     ref,
                     mapOf(
-                        "pendingRequests" to safePending.filterNot {
-                            it.userId == userId
-                        },
-                        "approvedParticipants" to
-                                (event.approvedParticipants + userId)
+                        "pendingRequests" to safePending.filterNot { it.userId == userId },
+                        "approvedParticipants" to (event.approvedParticipants + userId)
                     )
                 )
-                
-                // Collect existing participants + creator, sin duplicados
+
                 participantsToNotify = (event.approvedParticipants + event.creatorId).distinct()
                 true
             }.await()
 
             if (!transactionSuccess) {
-                return Result.failure(Exception("Evento no encontrado"))
+                throw Exception("Evento no encontrado")
             }
 
-            // Notify the joiner
             notificationRepository.sendNotification(
                 AppNotification(
                     userId = userId,
@@ -342,20 +312,16 @@ class EventRepository @Inject constructor(
                     type = NotificationType.JOIN_APPROVED
                 )
             )
-            // Notify other participants
+
             if (participantsToNotify.isNotEmpty()) {
                 notificationHelper.notifyBatch(
                     participantIds = participantsToNotify,
                     title = "Nuevo participante",
-                    message = "¡Un nuevo usuario se ha unido al evento \"$eventTitle\"!",
+                    message = "�Un nuevo usuario se ha unido al evento \"$eventTitle\"!",
                     eventId = eventId,
                     type = NotificationType.EVENT_UPDATE
                 )
             }
-
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
         }
     }
 
@@ -366,8 +332,7 @@ class EventRepository @Inject constructor(
         eventId: String,
         userId: String
     ): Result<Unit> {
-        return try {
-
+        return safeCall("EventRepository", "rejectParticipant") {
             var eventTitle = ""
             var userNickname = ""
 
@@ -377,8 +342,7 @@ class EventRepository @Inject constructor(
                     ?: return@runTransaction false
 
                 eventTitle = event.title
-                
-                // 🛡️ Sanitize
+
                 @Suppress("UNCHECKED_CAST")
                 val safePending = (event.pendingRequests as? List<JoinRequest?>)?.filterNotNull() ?: emptyList()
 
@@ -387,18 +351,15 @@ class EventRepository @Inject constructor(
                 tx.update(
                     ref,
                     mapOf(
-                        "pendingRequests" to safePending.filterNot {
-                            it.userId == userId
-                        },
-                        "rejectedParticipants" to
-                                (event.rejectedParticipants + userId)
+                        "pendingRequests" to safePending.filterNot { it.userId == userId },
+                        "rejectedParticipants" to (event.rejectedParticipants + userId)
                     )
                 )
                 true
             }.await()
 
             if (!transactionSuccess) {
-                return Result.failure(Exception("Evento no encontrado"))
+                throw Exception("Evento no encontrado")
             }
 
             notificationRepository.sendNotification(
@@ -410,18 +371,14 @@ class EventRepository @Inject constructor(
                     type = NotificationType.JOIN_REJECTED
                 )
             )
-
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
         }
     }
 
     // =========================================================
-    // MODERACIÓN
+    // MODERACI�N
     // =========================================================
     suspend fun cancelEvent(eventId: String, reason: String): Result<Unit> {
-        return try {
+        return safeCall("EventRepository", "cancelEvent") {
             var eventTitle = ""
             var participantsToNotify = emptyList<String>()
 
@@ -445,27 +402,22 @@ class EventRepository @Inject constructor(
             }.await()
 
             if (!transactionSuccess) {
-                return Result.failure(Exception("Evento no encontrado"))
+                throw Exception("Evento no encontrado")
             }
 
             if (participantsToNotify.isNotEmpty()) {
                 notificationHelper.notifyBatch(
                     participantIds = participantsToNotify,
-                    title = "Evento Cancelado 🚫",
+                    title = "Evento Cancelado �",
                     message = "El evento \"$eventTitle\" ha sido cancelado: $reason",
                     eventId = eventId,
                     type = NotificationType.EVENT_CANCELLED
                 )
             }
-
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
         }
     }
-
     suspend fun closeEvent(eventId: String): Result<Unit> {
-        return try {
+        return safeCall("EventRepository", "closeEvent") {
             var eventTitle = ""
             var participantsToNotify = emptyList<String>()
 
@@ -482,27 +434,23 @@ class EventRepository @Inject constructor(
             }.await()
 
             if (!transactionSuccess) {
-                return Result.failure(Exception("Evento no encontrado"))
+                throw Exception("Evento no encontrado")
             }
 
             if (participantsToNotify.isNotEmpty()) {
                 notificationHelper.notifyBatch(
                     participantIds = participantsToNotify,
-                    title = "Evento Finalizado 🏁",
-                    message = "El evento \"$eventTitle\" ha concluido. ¡No olvides calificar!",
+                    title = "Evento Finalizado �",
+                    message = "El evento \"$eventTitle\" ha concluido. �No olvides calificar!",
                     eventId = eventId,
                     type = NotificationType.EVENT_CLOSED
                 )
             }
-
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
         }
     }
 
     suspend fun removeParticipant(eventId: String, userId: String): Result<Unit> {
-        return try {
+        return safeCall("EventRepository", "removeParticipant") {
             var eventTitle = ""
 
             val transactionSuccess = firestore.runTransaction { tx ->
@@ -516,70 +464,186 @@ class EventRepository @Inject constructor(
 
                 eventTitle = event.title
 
-                // 🛡️ Sanitize Approved
                 @Suppress("UNCHECKED_CAST")
                 val safeApproved = (event.approvedParticipants as? List<String?>)?.filterNotNull() ?: emptyList()
 
-                tx.update(
-                    ref,
-                    "approvedParticipants",
-                    safeApproved.filterNot { it == userId }
-                )
+                tx.update(ref, "approvedParticipants", safeApproved.filterNot { it == userId })
                 true
             }.await()
 
             if (!transactionSuccess) {
-                return Result.failure(Exception("Evento no encontrado"))
+                throw Exception("Evento no encontrado")
             }
 
-            // 🔔 Notify the removed user
             notificationRepository.sendNotification(
                 AppNotification(
                     userId = userId,
-                    title = "Has sido eliminado del evento 🚫",
+                    title = "Has sido eliminado del evento �",
                     message = "El creador te ha eliminado de \"$eventTitle\"",
                     eventId = eventId,
                     type = NotificationType.REMOVED_FROM_EVENT
                 )
             )
-
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
         }
     }
 
-    // =========================================================
-    // ELIMINAR EVENTO DEFINITIVAMENTE
-    // =========================================================
     suspend fun deleteEvent(eventId: String): Result<Unit> {
-        return try {
+        return safeCall("EventRepository", "deleteEvent") {
             eventsCollection.document(eventId).delete().await()
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
         }
     }
 
-     // Lógica de feeds movida a MainFeedRepository
 
     // =========================================================
-    // MONETIZACIÓN: BOOST EVENT (Round 42)
+    // NOTIFICACIONES DE ETIQUETADO (Paso 2)
     // =========================================================
+
+    /**
+     * Envía notificaciones EVENT_MENTION a los usuarios etiquetados con @.
+     */
+    suspend fun sendMentionNotifications(
+        eventId: String,
+        mentionedUserIds: List<String>,
+        mentionedByNickname: String,
+        eventTitle: String
+    ) {
+        if (mentionedUserIds.isEmpty()) return
+        val currentUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: return
+        mentionedUserIds.forEach { uid ->
+            if (uid != currentUid) {
+                notificationRepository.sendNotification(
+                    AppNotification(
+                        userId = uid,
+                        fromUserId = currentUid,
+                        title = "Te mencionaron en \"$eventTitle\"",
+                        message = "$mentionedByNickname te mencionó en el muro",
+                        eventId = eventId,
+                        type = NotificationType.EVENT_MENTION
+                    )
+                )
+            }
+        }
+    }
+
+    /**
+     * Envía notificación EVENT_SHARED cuando se comparte un evento privado.
+     */
+    suspend fun sendSharedEventNotification(
+        eventId: String,
+        eventTitle: String,
+        sharedWithUserId: String,
+        sharedByNickname: String
+    ) {
+        notificationRepository.sendNotification(
+            AppNotification(
+                userId = sharedWithUserId,
+                title = "Evento compartido contigo",
+                message = "$sharedByNickname compartió \"$eventTitle\" contigo",
+                eventId = eventId,
+                type = NotificationType.EVENT_SHARED
+            )
+        )
+    }
+
+    /**
+     * Envía invitación COLLABORATOR_INVITE a un usuario para co-organizar.
+     */
+        suspend fun sendCollaboratorInvite(
+        eventId: String,
+        eventTitle: String,
+        invitedUserId: String,
+        invitedByNickname: String
+    ): Result<Unit> {
+        return safeCall("EventRepository", "sendCollaboratorInvite") {
+            val currentUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: return@safeCall
+            firestore.runTransaction { tx ->
+                val ref = eventsCollection.document(eventId)
+                val event = tx.get(ref).toObject(EventDto::class.java)?.toDomain()
+                    ?: return@runTransaction false
+                if (event.collaborators.contains(invitedUserId) || event.pendingCollaboratorInvites.contains(invitedUserId)) {
+                    throw Exception("El usuario ya fue invitado o es colaborador")
+                }
+                tx.update(ref, "pendingCollaboratorInvites", FieldValue.arrayUnion(invitedUserId))
+                true
+            }.await()
+            notificationRepository.sendNotification(
+                AppNotification(
+                    userId = invitedUserId,
+                    fromUserId = currentUid,
+                    title = "Invitación a co-organizar",
+                    message = "$invitedByNickname te invitó a co-organizar \"$eventTitle\"",
+                    eventId = eventId,
+                    type = NotificationType.COLLABORATOR_INVITE
+                )
+            )
+        }
+    }
+
+    /**
+     * Agrega un usuario a la lista de colaboradores y notifica al creador.
+     */
+        suspend fun acceptCollaboratorInvite(
+        eventId: String,
+        userId: String,
+        userNickname: String
+    ): Result<Unit> {
+        return safeCall("EventRepository", "acceptCollaboratorInvite") {
+            var creatorId = ""
+            var eventTitle = ""
+            firestore.runTransaction { tx ->
+                val ref = eventsCollection.document(eventId)
+                val event = tx.get(ref).toObject(EventDto::class.java)?.toDomain()
+                    ?: return@runTransaction false
+                creatorId = event.creatorId
+                eventTitle = event.title
+                tx.update(ref, "collaborators", FieldValue.arrayUnion(userId))
+                tx.update(ref, "pendingCollaboratorInvites", FieldValue.arrayRemove(userId))
+                true
+            }.await()
+
+            notificationRepository.sendNotification(
+                AppNotification(
+                    userId = creatorId,
+                    title = "Colaborador aceptado",
+                    message = "$userNickname ahora es co-organizador de \"$eventTitle\"",
+                    eventId = eventId,
+                    type = NotificationType.COLLABORATOR_ACCEPTED
+                )
+            )
+        }
+    }
+
+    /**
+     * Actualiza la descripción de un evento (para creador o colaborador).
+     */
+    suspend fun updateEventDescription(eventId: String, newDescription: String): Result<Unit> {
+        return safeCall("EventRepository", "updateEventDescription") {
+            eventsCollection.document(eventId).update("description", newDescription).await()
+        }
+    }
+
+    // L�gica de feeds movida a MainFeedRepository
+
     suspend fun boostEvent(eventId: String, durationMs: Long): Result<Unit> {
-        return try {
+        return safeCall("EventRepository", "boostEvent") {
             val now = System.currentTimeMillis()
             val expiry = now + durationMs
-            
+
             eventsCollection.document(eventId).update(
                 mapOf(
                     "isBoosted" to true,
                     "boostExpiry" to expiry
                 )
             ).await()
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
+        }
+    }
+
+    /**
+     * Actualiza campos específicos de un evento (creador o colaborador).
+     */
+    suspend fun updateEvent(eventId: String, updates: Map<String, Any>): Result<Unit> {
+        return safeCall("EventRepository", "updateEvent") {
+            eventsCollection.document(eventId).update(updates).await()
         }
     }
 

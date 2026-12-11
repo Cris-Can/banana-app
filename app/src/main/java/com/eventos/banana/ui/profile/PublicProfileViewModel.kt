@@ -5,15 +5,21 @@ import androidx.lifecycle.viewModelScope
 import com.eventos.banana.data.repository.UserRepository
 import com.eventos.banana.data.repository.AuthRepository
 import com.eventos.banana.domain.model.UserProfile
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import com.google.firebase.crashlytics.FirebaseCrashlytics
+import com.eventos.banana.core.logging.AppLogger
 
 enum class FriendStatus {
     NONE,
@@ -48,6 +54,9 @@ class PublicProfileViewModel @AssistedInject constructor(
     private val _isBlocked = MutableStateFlow(false)
     val isBlocked: StateFlow<Boolean> = _isBlocked.asStateFlow()
 
+    private val _snackbarEvent = MutableSharedFlow<String>()
+    val snackbarEvent: SharedFlow<String> = _snackbarEvent.asSharedFlow()
+
     init {
         loadProfile(targetUid)
     }
@@ -63,7 +72,7 @@ class PublicProfileViewModel @AssistedInject constructor(
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true)
             try {
-                android.util.Log.d("PublicProfileVM", "Loading profile for $targetUid")
+                AppLogger.d("Loading profile for $targetUid")
                 
                 // 🛡️ BLOCK CHECK
                 if (currentUid != null) {
@@ -74,7 +83,7 @@ class PublicProfileViewModel @AssistedInject constructor(
                 val profile = userRepository.getUserProfile(targetUid)
                 
                 if (profile != null) {
-                    android.util.Log.d("PublicProfileVM", "Profile found: ${profile.nickname}")
+                    AppLogger.d("Profile found: ${profile.nickname}")
                     
                     // 👁️ TRACK VIEW
                     if (currentUid != null && currentUid != targetUid) {
@@ -82,12 +91,12 @@ class PublicProfileViewModel @AssistedInject constructor(
                             try {
                                 userRepository.recordProfileView(currentUid, targetUid)
                             } catch (e: Exception) {
-                                android.util.Log.e("PublicProfileVM", "Error recording view", e)
+                                AppLogger.e(e, "Error recording view")
                             }
                         }
                     }
 
-                    val status = calculateFriendStatus(currentUid, profile)
+                    val status = calculateFriendStatusV2(currentUid, targetUid)
                     _uiState.value = PublicProfileUiState(
                         isLoading = false,
                         profile = profile,
@@ -96,7 +105,7 @@ class PublicProfileViewModel @AssistedInject constructor(
                 } else {
                     // 👻 GHOST PROFILE FALLBACK
                     // If profile doesn't exist in DB, show a generated one to prevent UI error
-                    android.util.Log.w("PublicProfileVM", "Profile not found for $targetUid. Using Ghost Profile.")
+                    AppLogger.w("Profile not found for $targetUid. Using Ghost Profile.")
                     FirebaseCrashlytics.getInstance().recordException(Exception("Ghost Profile created for missing user uid: $targetUid"))
                     val ghostProfile = UserProfile(
                         uid = targetUid,
@@ -104,7 +113,7 @@ class PublicProfileViewModel @AssistedInject constructor(
                         email = "",
                         aboutMe = "Perfil no disponible"
                     )
-                    val status = calculateFriendStatus(currentUid, ghostProfile)
+                    val status = calculateFriendStatusV2(currentUid, targetUid)
                     _uiState.value = PublicProfileUiState(
                         isLoading = false,
                         profile = ghostProfile,
@@ -112,21 +121,44 @@ class PublicProfileViewModel @AssistedInject constructor(
                     )
                 }
             } catch (e: Exception) {
-                android.util.Log.e("PublicProfileVM", "Error loading profile", e)
+                AppLogger.e(e, "Error loading profile")
                 _uiState.value = PublicProfileUiState(isLoading = false, error = "Error de conexión")
             }
         }
     }
 
-    private fun calculateFriendStatus(currentUid: String?, targetProfile: UserProfile): FriendStatus {
+    /**
+     * Calcula el estado de amistad consultando las colecciones V2 (fuente canónica).
+     */
+    private suspend fun calculateFriendStatusV2(currentUid: String?, targetUid: String): FriendStatus {
         if (currentUid == null) return FriendStatus.NONE
-        if (currentUid == targetProfile.uid) return FriendStatus.SELF
+        if (currentUid == targetUid) return FriendStatus.SELF
 
-        return when {
-            targetProfile.friends.contains(currentUid) -> FriendStatus.FRIEND
-            targetProfile.friendRequestsReceived.contains(currentUid) -> FriendStatus.REQUEST_SENT
-            targetProfile.friendRequestsSent.contains(currentUid) -> FriendStatus.REQUEST_RECEIVED
-            else -> FriendStatus.NONE
+        return try {
+            // Hacer las 3 consultas V2 en paralelo para minimizar latencia
+            val friendJob = viewModelScope.async {
+                userRepository.observeActualFriendships(currentUid).first().contains(targetUid)
+            }
+            val sentJob = viewModelScope.async {
+                userRepository.observeActualFriendRequestsSent(currentUid).first().contains(targetUid)
+            }
+            val receivedJob = viewModelScope.async {
+                userRepository.observeActualFriendRequestsReceived(currentUid).first().contains(targetUid)
+            }
+
+            val isFriend = friendJob.await()
+            val sentRequest = sentJob.await()
+            val receivedRequest = receivedJob.await()
+
+            when {
+                isFriend -> FriendStatus.FRIEND
+                sentRequest -> FriendStatus.REQUEST_SENT
+                receivedRequest -> FriendStatus.REQUEST_RECEIVED
+                else -> FriendStatus.NONE
+            }
+        } catch (e: Exception) {
+            AppLogger.e(e, "Error calculando friendStatus V2")
+            FriendStatus.NONE
         }
     }
 
@@ -152,7 +184,8 @@ class PublicProfileViewModel @AssistedInject constructor(
                 userRepository.blockUser(currentUid, targetUid)
                 _isBlocked.value = true
             } catch (e: Exception) {
-                android.util.Log.e("PublicProfileVM", "Error blocking user", e)
+                AppLogger.e(e, "Error blocking user")
+                _snackbarEvent.tryEmit("Error al bloquear usuario")
             }
         }
     }
@@ -164,7 +197,8 @@ class PublicProfileViewModel @AssistedInject constructor(
                 userRepository.unblockUser(currentUid, targetUid)
                 _isBlocked.value = false
             } catch (e: Exception) {
-                android.util.Log.e("PublicProfileVM", "Error unblocking user", e)
+                AppLogger.e(e, "Error unblocking user")
+                _snackbarEvent.tryEmit("Error al desbloquear usuario")
             }
         }
     }
@@ -175,7 +209,8 @@ class PublicProfileViewModel @AssistedInject constructor(
             try {
                 userRepository.reportUser(currentUid, reportedUid, reason)
             } catch (e: Exception) {
-               android.util.Log.e("PublicProfileViewModel", "Error reporting user", e)
+                AppLogger.e(e, "Error reporting user")
+                _snackbarEvent.tryEmit("Error al reportar usuario")
             }
         }
     }

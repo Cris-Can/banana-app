@@ -7,8 +7,10 @@ import com.eventos.banana.domain.model.EventDetailUiState
 import com.eventos.banana.domain.model.JoinRequest
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import com.eventos.banana.data.repository.UserRepository
 import com.eventos.banana.data.repository.RatingRepository
+import com.eventos.banana.core.logging.AppLogger
 
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -37,27 +39,22 @@ class EventDetailViewModel @AssistedInject constructor(
         MutableStateFlow<EventDetailUiState>(EventDetailUiState.Loading)
     val uiState: StateFlow<EventDetailUiState> = _uiState
 
-    // 🆕 Track join submission state for UI feedback
+    private val _snackbarEvent = MutableSharedFlow<String>()
+    val snackbarEvent: SharedFlow<String> = _snackbarEvent.asSharedFlow()
+
+    // � Track join submission state for UI feedback
     private val _joinSubmissionState = MutableStateFlow<JoinSubmissionState>(JoinSubmissionState.Idle)
     val joinSubmissionState: StateFlow<JoinSubmissionState> = _joinSubmissionState
 
-    // 🆕 Track approval/rejection results
+    // � Track approval/rejection results
     private val _actionState = MutableStateFlow<ActionState>(ActionState.Idle)
     val actionState: StateFlow<ActionState> = _actionState
 
-    // 📺 AD STATE
-    sealed class UnlockState {
-        object Idle : UnlockState()
-        object LoadingAd : UnlockState()
-        data class Progress(val watched: Int, val required: Int = 2) : UnlockState()
-        object Unlocked : UnlockState()
-        data class Error(val message: String) : UnlockState()
-    }
 
     private val _adUnlockState = MutableStateFlow<UnlockState>(UnlockState.Idle)
     val adUnlockState: StateFlow<UnlockState> = _adUnlockState
 
-    // 🔔 New-request alert: emitted once per batch of new pending requests
+    //  New-request alert: emitted once per batch of new pending requests
     private val _newRequestAlert = MutableStateFlow<String?>(null)
     val newRequestAlert: StateFlow<String?> = _newRequestAlert
 
@@ -78,7 +75,7 @@ class EventDetailViewModel @AssistedInject constructor(
                     )
                 }
                 .collect { event ->
-                            // 🛡️ SANITIZE DATA: Filter out potential nulls from Firestore lists (Ghost data)
+                            // � SANITIZE DATA: Filter out potential nulls from Firestore lists (Ghost data)
                             @Suppress("UNCHECKED_CAST")
                             val safePending = (event.pendingRequests as? List<JoinRequest?>)?.filterNotNull() ?: emptyList()
                             @Suppress("UNCHECKED_CAST")
@@ -97,7 +94,7 @@ class EventDetailViewModel @AssistedInject constructor(
                             val currentProfiles = (currentState as? EventDetailUiState.Success)?.userProfiles ?: emptyMap()
                             _uiState.value = EventDetailUiState.Success(sanitizedEvent, userProfiles = currentProfiles)
 
-                            // 🔔 Detect new pending requests (only after first load)
+                            //  Detect new pending requests (only after first load)
                             val newPendingCount = safePending.size
                             if (lastKnownPendingCount >= 0 && newPendingCount > lastKnownPendingCount) {
                                 val delta = newPendingCount - lastKnownPendingCount
@@ -116,9 +113,9 @@ class EventDetailViewModel @AssistedInject constructor(
                     }
                     
                     if (missingIds.isNotEmpty()) {
-                        android.util.Log.d("EventDetailVM", "Batch fetching ${missingIds.size} users: $missingIds")
+                        AppLogger.d("Batch fetching ${missingIds.size} users")
                         try {
-                            // ⚡ BATCH FETCH
+                            // � BATCH FETCH
                             val fetchedList = userRepository.getUsers(missingIds)
                             
                             // Merge into map
@@ -137,7 +134,8 @@ class EventDetailViewModel @AssistedInject constructor(
                             _uiState.value = EventDetailUiState.Success(sanitizedEvent, userProfiles = newProfiles)
                             
                         } catch (e: Exception) {
-                            android.util.Log.e("EventDetailVM", "Failed batch fetch", e)
+                            if (e is CancellationException) throw e
+                            AppLogger.e(e, "Failed batch fetch")
                         }
                     }
                 }
@@ -150,7 +148,7 @@ class EventDetailViewModel @AssistedInject constructor(
             _actionState.value = ActionState.Loading
             val result = repository.approveParticipant(eventId, participantId)
             if (result.isSuccess) {
-                 // 📊 Stats: Cloud Function "onParticipantApproved" se encarga automáticamente
+                 // � Stats: Cloud Function "onParticipantApproved" se encarga automáticamente
                  _actionState.value = ActionState.Success("Participante aprobado")
             } else {
                  _actionState.value = ActionState.Error(result.exceptionOrNull()?.message ?: "Error al aprobar")
@@ -187,7 +185,7 @@ class EventDetailViewModel @AssistedInject constructor(
         viewModelScope.launch {
             _joinSubmissionState.value = JoinSubmissionState.Loading
             
-            // 🚨 Check if event is PUBLIC first to skip Limits?
+            // � Check if event is PUBLIC first to skip Limits?
             // User requested that Public events be "unrestricted".
             // However, premium/free limits on "Joins" might still apply?
             // "Sin restricción de usuarios" usually means approval restrictions.
@@ -195,7 +193,11 @@ class EventDetailViewModel @AssistedInject constructor(
             
             // Check Limits
             val canJoin = subscriptionRepository.canJoinEvent(userId)
-            if (canJoin.isFailure || !canJoin.getOrDefault(false)) {
+            if (canJoin.isFailure) {
+                _joinSubmissionState.value = JoinSubmissionState.Error("NETWORK_ERROR")
+                return@launch
+            }
+            if (!canJoin.getOrDefault(false)) {
                 _joinSubmissionState.value = JoinSubmissionState.Error("LIMIT_REACHED")
                 return@launch
             }
@@ -206,13 +208,13 @@ class EventDetailViewModel @AssistedInject constructor(
                 val currentEvent = (_uiState.value as? EventDetailUiState.Success)?.event
                 
                 if (currentEvent?.isPublic == true) {
-                     // 🌍 DIRECT JOIN
+                     //  DIRECT JOIN
                      val result = repository.joinEventDirectly(eventId, userId)
                      if (result.isSuccess) {
                          // Increment Usage (Subscription limits still apply?)
                          subscriptionRepository.incrementJoinCount(userId)
                          
-                         // 📊 STATS: DO NOT INCREMENT requested count for Public Events
+                         // � STATS: DO NOT INCREMENT requested count for Public Events
                          // This ensures reliability score isn't affected.
                          
                          _joinSubmissionState.value = JoinSubmissionState.Success
@@ -220,7 +222,7 @@ class EventDetailViewModel @AssistedInject constructor(
                          _joinSubmissionState.value = JoinSubmissionState.Error(result.exceptionOrNull()?.message ?: "Error")
                      }
                 } else {
-                    // 🔒 RESTRICTED JOIN (Normal)
+                    //  RESTRICTED JOIN (Normal)
                     val userNickname = userRepository.getUserProfile(userId)?.nickname ?: "Usuario"
                     val answersWithNickname = answers + ("_nickname" to userNickname)
     
@@ -232,7 +234,7 @@ class EventDetailViewModel @AssistedInject constructor(
     
                     if (result.isSuccess) {
                         subscriptionRepository.incrementJoinCount(userId)
-                         // 📊 STATS: DO NOT INCREMENT requested count on Request.
+                         // � STATS: DO NOT INCREMENT requested count on Request.
                          // We wait for Approval in restricted events too (changed recently).
                         _joinSubmissionState.value = JoinSubmissionState.Success
                     } else {
@@ -258,68 +260,96 @@ class EventDetailViewModel @AssistedInject constructor(
 
     // ---------- ADS LOGIC ----------
     fun watchAd(activity: android.app.Activity, userId: String) {
-        _adUnlockState.value = UnlockState.LoadingAd
-        
-        com.eventos.banana.util.AdMobHelper.loadRewardedAd(activity)
-        
-        com.eventos.banana.util.AdMobHelper.showRewardedAd(
-            activity = activity,
-            onUserEarnedReward = {
-                viewModelScope.launch {
-                    val result = subscriptionRepository.recordAdWatch(userId)
-                    if (result.isSuccess) {
-                        val (unlocked, progress) = result.getOrThrow()
-                        if (progress == 0) { // Reset means we looped -> Unlocked!
-                            _adUnlockState.value = UnlockState.Unlocked
-                        } else {
-                            _adUnlockState.value = UnlockState.Progress(progress, 2)
-                        }
-                    } else {
-                        _adUnlockState.value = UnlockState.Error("Error guardando progreso: ${result.exceptionOrNull()?.message}")
-                    }
-                }
-            },
-            onAdDismissed = {
-                 if (_adUnlockState.value == UnlockState.LoadingAd) {
-                     _adUnlockState.value = UnlockState.Idle // User closed without watching
-                 }
+        viewModelScope.launch {
+            val profile = userRepository.getUserProfile(userId)
+            if (profile != null && profile.adEventsUnlocked >= 2) {
+                _adUnlockState.value = UnlockState.AlreadyMaxed
+                return@launch
             }
-        )
+
+            _adUnlockState.value = UnlockState.LoadingAd
+            
+            com.eventos.banana.util.AdMobHelper.loadRewardedAd(activity)
+            
+            com.eventos.banana.util.AdMobHelper.showRewardedAd(
+                activity = activity,
+                onUserEarnedReward = {
+                    viewModelScope.launch {
+                        val result = subscriptionRepository.recordAdWatch(userId)
+                        if (result.isSuccess) {
+                            val (unlocked, progress) = result.getOrThrow()
+                            if (progress == 0) { // Reset means we looped -> Unlocked!
+                                _adUnlockState.value = UnlockState.Unlocked
+                            } else {
+                                _adUnlockState.value = UnlockState.Progress(progress, 2)
+                            }
+                        } else {
+                            _adUnlockState.value = UnlockState.Error("Error guardando progreso: ${result.exceptionOrNull()?.message}")
+                        }
+                    }
+                },
+                onAdDismissed = {
+                     if (_adUnlockState.value == UnlockState.LoadingAd) {
+                         _adUnlockState.value = UnlockState.Idle // User closed without watching
+                     }
+                }
+            )
+        }
     }
 
     // ---------- A15.1 MODERACIÓN ----------
     fun cancelEvent(reason: String) {
         viewModelScope.launch {
-            repository.cancelEvent(eventId, reason)
+            try {
+                repository.cancelEvent(eventId, reason)
+                _snackbarEvent.tryEmit("Evento cancelado")
+            } catch (e: Exception) {
+                _snackbarEvent.tryEmit("Error: ${e.message}")
+            }
         }
     }
 
     fun closeEvent() {
         viewModelScope.launch {
-            repository.closeEvent(eventId)
+            try {
+                repository.closeEvent(eventId)
+                _snackbarEvent.tryEmit("Evento cerrado")
+            } catch (e: Exception) {
+                _snackbarEvent.tryEmit("Error: ${e.message}")
+            }
         }
     }
 
     fun removeParticipant(userId: String) {
         viewModelScope.launch {
-            repository.removeParticipant(eventId, userId)
+            try {
+                repository.removeParticipant(eventId, userId)
+                _snackbarEvent.tryEmit("Participante eliminado")
+            } catch (e: Exception) {
+                _snackbarEvent.tryEmit("Error: ${e.message}")
+            }
         }
     }
 
     fun deleteEvent() {
         viewModelScope.launch {
-            repository.deleteEvent(eventId)
+            try {
+                repository.deleteEvent(eventId)
+                _snackbarEvent.tryEmit("Evento eliminado")
+            } catch (e: Exception) {
+                _snackbarEvent.tryEmit("Error: ${e.message}")
+            }
         }
     }
 
-    // 💾 SAVE & ATTENDANCE (A30)
+    // � SAVE & ATTENDANCE (A30)
     private val _isSaved = MutableStateFlow(false)
     val isSaved: StateFlow<Boolean> = _isSaved
 
     private val _hasAttended = MutableStateFlow(false)
     val hasAttended: StateFlow<Boolean> = _hasAttended
 
-    // 🆕 Check-in State for UI loading/error
+    // � Check-in State for UI loading/error
     private val _checkInState = MutableStateFlow<CheckInState>(CheckInState.Idle)
     val checkInState: StateFlow<CheckInState> = _checkInState
 
@@ -332,7 +362,7 @@ class EventDetailViewModel @AssistedInject constructor(
             // Attendance State
             // We only check technical participation (GPS) here. 
             // Creator status is checked in UI or combined later.
-            _hasAttended.value = encounterRepository.hasAttended(eventId, userId, isCreator = false)
+            _hasAttended.value = encounterRepository.hasCheckIn(eventId, userId)
         }
     }
 
@@ -373,11 +403,42 @@ class EventDetailViewModel @AssistedInject constructor(
             if (result.isSuccess) {
                 repository.boostEvent(eventId, 24 * 60 * 60 * 1000L)
                 loadEvent()
-                _actionState.value = ActionState.Success("✅ Evento destacado con 1 crédito")
+                _actionState.value = ActionState.Success(" Evento destacado con 1 crédito")
             } else {
-                _actionState.value = ActionState.Error("❌ No tienes créditos suficientes")
+                _actionState.value = ActionState.Error("L No tienes créditos suficientes")
             }
         }
+    }
+    suspend fun searchUsers(query: String): List<com.eventos.banana.domain.model.UserProfile> {
+        return userRepository.searchUsers(query)
+    }
+
+    suspend fun sendSharedEventNotification(eventId: String, eventTitle: String, targetUserId: String, currentUserId: String) {
+        val profile = userRepository.getUserProfile(currentUserId)
+        val nickname = profile?.nickname ?: "Usuario"
+        repository.sendSharedEventNotification(eventId, eventTitle, targetUserId, nickname)
+    }
+
+    suspend fun sendCollaboratorInvite(eventId: String, eventTitle: String, invitedUserId: String, currentUserId: String): Result<Unit> {
+        val profile = userRepository.getUserProfile(currentUserId)
+        val nickname = profile?.nickname ?: "Usuario"
+        return repository.sendCollaboratorInvite(eventId, eventTitle, invitedUserId, nickname)
+    }
+
+    suspend fun acceptCollaboratorInvite(eventId: String, userId: String, userNickname: String): Result<Unit> {
+        return repository.acceptCollaboratorInvite(eventId, userId, userNickname)
+    }
+
+    suspend fun updateEventDescription(eventId: String, newDescription: String): Result<Unit> {
+        return repository.updateEventDescription(eventId, newDescription)
+    }
+
+    fun isCollaborator(event: com.eventos.banana.domain.model.Event, userId: String): Boolean {
+        return event.collaborators.contains(userId)
+    }
+
+    fun isPendingCollaborator(event: com.eventos.banana.domain.model.Event, userId: String): Boolean {
+        return event.pendingCollaboratorInvites.contains(userId)
     }
 }
 

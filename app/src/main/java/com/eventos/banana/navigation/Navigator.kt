@@ -5,6 +5,17 @@ import com.eventos.banana.domain.model.SessionState
 
 class Navigator(private val navController: NavController) {
 
+    private fun currentRoute(): String? =
+        navController.currentBackStackEntry?.destination?.route
+
+    private fun navigateIfChanged(targetRoute: String) {
+        if (currentRoute() != targetRoute) {
+            navController.navigate(targetRoute) {
+                popUpTo(0) { inclusive = true }
+            }
+        }
+    }
+
     fun handleSessionRedirection(
         sessionState: SessionState,
         isVerificationChecked: Boolean,
@@ -16,8 +27,10 @@ class Navigator(private val navController: NavController) {
             SessionState.LOADING -> return
 
             SessionState.NOT_AUTHENTICATED -> {
-                navController.navigate(Screen.Login.route) {
-                    popUpTo(0) { inclusive = true }
+                if (currentRoute() != Screen.Login.route) {
+                    navController.navigate(Screen.Login.route) {
+                        popUpTo(0) { inclusive = true }
+                    }
                 }
             }
 
@@ -25,23 +38,17 @@ class Navigator(private val navController: NavController) {
                 if (!isVerificationChecked) return
                 
                 if (!isEmailVerified) {
-                    navController.navigate(Screen.Verification.route) {
-                        popUpTo(0) { inclusive = true }
-                    }
+                    navigateIfChanged(Screen.Verification.route)
                 } else {
                     if (!hasSeenOnboarding) {
-                        navController.navigate(Screen.Onboarding.route) {
-                            popUpTo(0) { inclusive = true }
-                        }
+                        navigateIfChanged(Screen.Onboarding.route)
                     } else {
                         val route = if (startDestination != Screen.Splash.route && startDestination != Screen.Home.route) {
                             startDestination
                         } else {
                             Screen.Home.route
                         }
-                        navController.navigate(route) {
-                            popUpTo(0) { inclusive = true }
-                        }
+                        navigateIfChanged(route)
                     }
                 }
             }

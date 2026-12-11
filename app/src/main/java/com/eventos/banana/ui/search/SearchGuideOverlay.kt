@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
@@ -44,16 +45,13 @@ fun SearchGuideOverlay(onDismiss: () -> Unit) {
             ) {
                 Text("🔍", style = MaterialTheme.typography.displaySmall)
                 Text(
-                    "Búsqueda Inteligente",
+                    stringResource(com.eventos.banana.R.string.search_guide_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = Color.Black
                 )
                 Text(
-                    "• Busca eventos por título, descripción o ubicación\n" +
-                    "• Busca otros usuarios por nickname\n" +
-                    "• Filtra por tipo de evento: Fiesta, Deporte, Cultura...\n" +
-                    "• Los resultados aparecen mientras escribes",
+                    stringResource(com.eventos.banana.R.string.search_guide_body),
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.DarkGray,
                     textAlign = TextAlign.Start
@@ -63,7 +61,7 @@ fun SearchGuideOverlay(onDismiss: () -> Unit) {
                     onClick = onDismiss,
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1A1A1A))
                 ) {
-                    Text("Entendido", color = Color.White)
+                    Text(stringResource(com.eventos.banana.R.string.search_guide_got_it), color = Color.White)
                 }
             }
         }

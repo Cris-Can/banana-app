@@ -23,7 +23,7 @@ data class UserProfileDto(
     val notifyEventWall: Boolean = true,
     val notifyByInterest: Boolean = true,
     val fcmToken: String? = null,
-    val appTheme: String = "BANANA",
+    val appTheme: String = "SUNSET",
     
     @get:PropertyName("isVerified") @set:PropertyName("isVerified") 
     var isVerified: Boolean = false,
@@ -35,6 +35,9 @@ data class UserProfileDto(
     val ratingSum: Double = 0.0,
     val ratingCount: Int = 0,
     val averageScore: Double = 0.0,
+    val ratingCredits: Int = 0,
+    val ratingCreditsExpiry: Long = 0L,
+    val revealedRatingIds: List<String> = emptyList(),
     
     @get:PropertyName("isGold") @set:PropertyName("isGold") 
     var isGoldStored: Boolean = false,
@@ -51,11 +54,8 @@ data class UserProfileDto(
     val profileViews: Int = 0,
     val recentViewers: List<String> = emptyList(),
     
-    val friends: List<String> = emptyList(),
     val friendCount: Int = 0,
-    val friendRequestsReceived: List<String> = emptyList(),
     val pendingRequestsReceivedCount: Int = 0,
-    val friendRequestsSent: List<String> = emptyList(),
     val pendingRequestsSentCount: Int = 0,
     val blockedUsers: List<String> = emptyList(),
 
@@ -76,9 +76,17 @@ data class UserProfileDto(
     val eventsRequestedCount: Int = 0,
     val eventsAttendedCount: Int = 0,
     val eventsCreatedLifetime: Int = 0,
+    val invitationCode: String? = null,
     // 🔄 Guard de idempotencia para migración de usuarios legacy (primeros 40 founders)
     @get:PropertyName("isLegacyMigrated") @set:PropertyName("isLegacyMigrated")
     var isLegacyMigrated: Boolean = false,
+    @get:PropertyName("isProfileVisible")
+    val isProfileVisible: Boolean = true,
+    val notificationRetentionDays: Int = 3,
+    val notificationsReady: Boolean = false,
+    val shadowBanned: Boolean = false,
+    val ratingStreak: Int = 0,
+    val lastRatingWeek: Long = 0L,
     val createdAt: Long = System.currentTimeMillis()
 ) {
     fun toDomain(): UserProfile {
@@ -106,6 +114,9 @@ data class UserProfileDto(
             ratingSum = ratingSum,
             ratingCount = ratingCount,
             averageScore = averageScore,
+            ratingCredits = ratingCredits,
+            ratingCreditsExpiry = ratingCreditsExpiry,
+            revealedRatingIds = revealedRatingIds,
             isGoldStored = isGoldStored,
             isFounder = isFounder,
             aboutMe = aboutMe,
@@ -115,11 +126,8 @@ data class UserProfileDto(
             photos = photos,
             profileViews = profileViews,
             recentViewers = recentViewers,
-            friends = friends,
             friendCount = friendCount,
-            friendRequestsReceived = friendRequestsReceived,
             pendingRequestsReceivedCount = pendingRequestsReceivedCount,
-            friendRequestsSent = friendRequestsSent,
             pendingRequestsSentCount = pendingRequestsSentCount,
             blockedUsers = blockedUsers,
             admin = admin,
@@ -136,7 +144,14 @@ data class UserProfileDto(
             eventsRequestedCount = eventsRequestedCount,
             eventsAttendedCount = eventsAttendedCount,
             eventsCreatedLifetime = eventsCreatedLifetime,
+            invitationCode = invitationCode,
             isLegacyMigrated = isLegacyMigrated,
+            isProfileVisible = isProfileVisible,
+            notificationRetentionDays = notificationRetentionDays,
+            notificationsReady = notificationsReady,
+            shadowBanned = shadowBanned,
+            ratingStreak = ratingStreak,
+            lastRatingWeek = lastRatingWeek,
             createdAt = createdAt
         )
     }
@@ -167,6 +182,9 @@ data class UserProfileDto(
                 ratingSum = domain.ratingSum,
                 ratingCount = domain.ratingCount,
                 averageScore = domain.averageScore,
+                ratingCredits = domain.ratingCredits,
+                ratingCreditsExpiry = domain.ratingCreditsExpiry,
+                revealedRatingIds = domain.revealedRatingIds,
                 isGoldStored = domain.isGoldStored,
                 isFounder = domain.isFounder,
                 aboutMe = domain.aboutMe,
@@ -176,11 +194,8 @@ data class UserProfileDto(
                 photos = domain.photos,
                 profileViews = domain.profileViews,
                 recentViewers = domain.recentViewers,
-                friends = domain.friends,
                 friendCount = domain.friendCount,
-                friendRequestsReceived = domain.friendRequestsReceived,
                 pendingRequestsReceivedCount = domain.pendingRequestsReceivedCount,
-                friendRequestsSent = domain.friendRequestsSent,
                 pendingRequestsSentCount = domain.pendingRequestsSentCount,
                 blockedUsers = domain.blockedUsers,
                 admin = domain.admin,
@@ -197,7 +212,14 @@ data class UserProfileDto(
                 eventsRequestedCount = domain.eventsRequestedCount,
                 eventsAttendedCount = domain.eventsAttendedCount,
                 eventsCreatedLifetime = domain.eventsCreatedLifetime,
+                invitationCode = domain.invitationCode,
                 isLegacyMigrated = domain.isLegacyMigrated,
+                isProfileVisible = domain.isProfileVisible,
+                notificationRetentionDays = domain.notificationRetentionDays,
+                notificationsReady = domain.notificationsReady,
+                shadowBanned = domain.shadowBanned,
+                ratingStreak = domain.ratingStreak,
+                lastRatingWeek = domain.lastRatingWeek,
                 createdAt = domain.createdAt
             )
         }

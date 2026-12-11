@@ -1,7 +1,6 @@
 package com.eventos.banana.data.repository
 
 import com.eventos.banana.data.remote.storage.FirebaseStorageDataSource
-import com.eventos.banana.util.ImageCompressor
 import com.eventos.banana.domain.model.FeedPost
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
@@ -11,15 +10,18 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
 
+import com.eventos.banana.core.logging.AppLogger
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class FeedRepository @Inject constructor(
     private val firestore: FirebaseFirestore,
     private val storageDataSource: FirebaseStorageDataSource
 ) {
 
     fun getPosts(eventId: String): Flow<List<FeedPost>> = callbackFlow {
-        android.util.Log.d("FeedRepository", "📡 Setting up listener for eventId: $eventId")
+        AppLogger.d("FeedRepository", "📡 Setting up listener for eventId: $eventId")
         
         val listener = firestore.collection("events")
             .document(eventId)
@@ -28,25 +30,25 @@ class FeedRepository @Inject constructor(
             .limit(50)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    android.util.Log.e("FeedRepository", "❌ Listener error: ${error.message}", error)
+                    AppLogger.e("FeedRepository", "❌ Listener error: ${error.message}", error)
                     close(error)
                     return@addSnapshotListener
                 }
 
-                android.util.Log.d("FeedRepository", "📥 Snapshot received. Size: ${snapshot?.size() ?: 0}")
+                AppLogger.d("FeedRepository", "📥 Snapshot received. Size: ${snapshot?.size() ?: 0}")
                 
                 try {
                     val posts = snapshot?.toObjects(FeedPost::class.java) ?: emptyList()
-                    android.util.Log.d("FeedRepository", "✅ Deserialized ${posts.size} posts successfully")
+                    AppLogger.d("FeedRepository", "✅ Deserialized ${posts.size} posts successfully")
                     trySend(posts)
                 } catch (e: Exception) {
-                    android.util.Log.e("FeedRepository", "💥 Deserialization error", e)
+                    AppLogger.e("FeedRepository", "💥 Deserialization error", e)
                     trySend(emptyList())
                 }
             }
 
         awaitClose { 
-            android.util.Log.d("FeedRepository", "🔌 Removing listener for eventId: $eventId")
+            AppLogger.d("FeedRepository", "🔌 Removing listener for eventId: $eventId")
             listener.remove() 
         }
     }
@@ -67,11 +69,11 @@ class FeedRepository @Inject constructor(
                 val uploadResult = storageDataSource.uploadFile(imagePath, imageBytes)
                 if (uploadResult.isSuccess) {
                     imageUrl = uploadResult.getOrNull().also {
-                        if (it == null) android.util.Log.w("FeedRepository", "Upload succeeded but returned null URL")
+                        if (it == null) AppLogger.w("FeedRepository", "Upload succeeded but returned null URL")
                     }
                 } else {
                     val exception = uploadResult.exceptionOrNull() ?: Exception("Upload failed")
-                    android.util.Log.e("FeedRepository", "Upload failed", exception)
+                    AppLogger.e("FeedRepository", "Upload failed", exception)
                     return Result.failure(exception)
                 }
             }
@@ -95,6 +97,7 @@ class FeedRepository @Inject constructor(
                 "replyToNickname" to post.replyToNickname,
                 "replyToContent" to post.replyToContent,
                 "replyToUserId" to post.replyToUserId,
+                "mentionedUserIds" to post.mentionedUserIds,
                 "timestamp" to com.google.firebase.firestore.FieldValue.serverTimestamp()
             )
 

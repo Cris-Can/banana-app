@@ -10,30 +10,25 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex // ➕
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Done
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import com.eventos.banana.core.logging.AppLogger
+import com.google.maps.android.clustering.Cluster
 import com.google.maps.android.compose.clustering.*
 import com.google.maps.android.compose.Circle
-import com.google.maps.android.clustering.ClusterItem
 
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.List
 import androidx.compose.material3.*
+import com.eventos.banana.ui.components.BananaLoadingIndicator
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.ui.res.stringResource
 import com.eventos.banana.ui.util.*
@@ -55,6 +50,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.eventos.banana.domain.model.Event
 import com.eventos.banana.domain.model.EventListUiState
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import com.eventos.banana.ui.event.EventListViewModel
 import com.eventos.banana.ui.auth.SessionViewModel
 
@@ -74,7 +73,7 @@ fun HomeScreen(
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
     eventListViewModel: EventListViewModel = hiltViewModel(),
-    onMapClick: () -> Unit
+    onMapClick: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -103,6 +102,13 @@ fun HomeScreen(
     
     // 🗺️ MAP TOGGLE STATE — Mapa es la vista por defecto
     var isMapView by remember { mutableStateOf(true) }
+
+    // 🔄 Explorar re-selec toggles map/list
+    LaunchedEffect(Unit) {
+        sessionViewModel.explorarReselect.collect {
+            isMapView = !isMapView
+        }
+    }
 
     // 📍 GPS LOGIC
     val fusedLocationClient = remember { com.google.android.gms.location.LocationServices.getFusedLocationProviderClient(context) }
@@ -143,7 +149,7 @@ fun HomeScreen(
                     sessionViewModel.updateProfileLocation(location.latitude, location.longitude)
                 }
             } catch (e: SecurityException) {
-                // Ignore
+                AppLogger.w(e, "Location permission denied")
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e // re-lanzar para respetar cancelación
             }
@@ -248,36 +254,6 @@ fun HomeScreen(
                         }
                     },
                     actions = {
-                        // 🗺️ MAP / LIST TOGGLE
-                        IconButton(onClick = { isMapView = !isMapView }) {
-                            Text(
-                                text = if (isMapView) "📋" else "🗺️",
-                                fontSize = 20.sp
-                            )
-                        }
-
-                        // 🔍 SEARCH
-                        IconButton(onClick = onSearchClick) {
-                            Text("🔍", fontSize = 20.sp)
-                        }
-
-                        // 👥 FRIENDS
-                        IconButton(onClick = onFriendsClick) {
-                            Text("👥", fontSize = 20.sp)
-                        }
-
-                        // Messages button
-                        IconButton(onClick = onMessagesClick) {
-                            BadgedBox(
-                                badge = {
-                                    if (unreadMessages > 0) {
-                                        Badge { Text(unreadMessages.toString()) }
-                                    }
-                                }
-                            ) {
-                                Icon(Icons.Filled.Email, "Mensajes")
-                            }
-                        }
                         // Notifications button
                         IconButton(onClick = onNotificationsClick) {
                             BadgedBox(
@@ -295,11 +271,14 @@ fun HomeScreen(
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
             floatingActionButton = {
-                Column(
-                    modifier = Modifier.padding(bottom = 16.dp),
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.BottomStart
                 ) {
+                    Column(
+                        modifier = Modifier.padding(start = 16.dp, bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
                     // 🎯 BOTÓN CENTRAR (Solo en Mapa)
                     androidx.compose.animation.AnimatedVisibility(
                         visible = isMapView,
@@ -339,11 +318,11 @@ fun HomeScreen(
                         Text("➕", fontSize = 24.sp)
                     }
                 }
+                }
             }
         ) { paddingValues ->
             Column(modifier = Modifier.padding(paddingValues).fillMaxSize()) {
             
-                // ---------- FILTRO CATEGORÍAS (Horizontales) ----------
                 val selectedCategory = uiState.selectedCategory
                 val selectedDateFilter = uiState.selectedDateFilter
                 val searchRadiusKm = profileUiState.profile?.searchRadiusKm ?: 20
@@ -360,15 +339,6 @@ fun HomeScreen(
                     )
                 }
 
-                com.eventos.banana.ui.components.FilterBar(
-                    selectedCategory = selectedCategory,
-                    selectedDateFilter = selectedDateFilter,
-                    searchRadiusKm = searchRadiusKm,
-                    onCategoryClick = { eventListViewModel.selectCategory(it) },
-                    onDateFilterClick = { eventListViewModel.selectDateFilter(it) },
-                    onRadiusClick = { showRadiusDialog = true }
-                )
-
                 // ---------- INDICADOR DE UBICACIÓN (solo en vista Lista) ----------
                 if (!isMapView) {
                     val userLoc = (uiState as? EventListUiState.Success)?.currentUserLocation
@@ -383,7 +353,7 @@ fun HomeScreen(
             when (val state = uiState) {
                 is EventListUiState.Loading -> {
                     Box(Modifier.fillMaxSize(), Alignment.Center) {
-                        CircularProgressIndicator()
+                        BananaLoadingIndicator(showText = false)
                     }
                 }
 
@@ -400,6 +370,7 @@ fun HomeScreen(
                     if (isMapView) {
                         // ---------- VISTA DE MAPA ----------
                         var selectedMapEvent by remember { mutableStateOf<Event?>(null) }
+                        var selectedClusterEvents by remember { mutableStateOf<List<Event>?>(null) }
                         
                         // Optimización Refinada: Caché de LatLng vinculado a la lista de eventos actual
                         // Se reinicia cuando la lista total cambia para evitar crecimiento infinito de memoria.
@@ -480,7 +451,7 @@ fun HomeScreen(
                                 cameraPositionState = cameraPositionState,
                                 properties = mapProperties,
                                 uiSettings = mapUiSettings,
-                                onMapClick = { selectedMapEvent = null }
+                                onMapClick = { selectedMapEvent = null; selectedClusterEvents = null }
                             ) {
                                 // 📍 DRAW RADIUS CIRCLE (Only if location is available)
                                 val userLocForCircle = (uiState as? EventListUiState.Success)?.currentUserLocation
@@ -512,7 +483,22 @@ fun HomeScreen(
                                 Clustering(
                                     items = markerDataList,
                                     onClusterItemClick = { data ->
-                                        selectedMapEvent = data.event
+                                        val sameLocation = markerDataList.filter { m ->
+                                            m.markerPosition.latitude == data.markerPosition.latitude &&
+                                            m.markerPosition.longitude == data.markerPosition.longitude
+                                        }
+                                        if (sameLocation.size >= 2) {
+                                            selectedClusterEvents = sameLocation.map { it.event }.sortedBy { it.startAt }
+                                            selectedMapEvent = null
+                                        } else {
+                                            selectedMapEvent = data.event
+                                            selectedClusterEvents = null
+                                        }
+                                        true
+                                    },
+                                    onClusterClick = { cluster ->
+                                        selectedClusterEvents = cluster.items.map { it.event }.sortedBy { it.startAt }
+                                        selectedMapEvent = null
                                         true
                                     },
                                     clusterContent = { cluster ->
@@ -643,17 +629,15 @@ fun HomeScreen(
                             }
 
                             // 🎨 LEYENDA DEL MAPA (esquina superior izquierda)
-                            var isLegendExpanded by remember { mutableStateOf(false) }
-
                             com.eventos.banana.ui.components.MapLegend(
                                 selectedCategory = selectedCategory,
                                 onCategorySelected = { eventListViewModel.selectCategory(it) },
                                 modifier = Modifier.align(Alignment.TopStart)
                             )
 
-                        // 🃏 CARD OVERLAY al seleccionar un pin
+                        // 🃏 CARD OVERLAY al seleccionar un pin o cluster
                             androidx.compose.animation.AnimatedVisibility(
-                                visible = selectedMapEvent != null,
+                                visible = selectedMapEvent != null || selectedClusterEvents != null,
                                 enter = androidx.compose.animation.slideInVertically(initialOffsetY = { it }) +
                                         androidx.compose.animation.fadeIn(),
                                 exit = androidx.compose.animation.slideOutVertically(targetOffsetY = { it }) +
@@ -662,7 +646,73 @@ fun HomeScreen(
                                     .align(Alignment.BottomCenter)
                                     .padding(16.dp)
                             ) {
-                                selectedMapEvent?.let { event ->
+                                selectedClusterEvents?.let { clusterEvents ->
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
+                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+                                    ) {
+                                        Column(modifier = Modifier.padding(12.dp)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "${clusterEvents.size} eventos en este lugar",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                IconButton(
+                                                    onClick = { selectedClusterEvents = null },
+                                                    modifier = Modifier.size(24.dp)
+                                                ) {
+                                                    Icon(Icons.Filled.Close, contentDescription = "Cerrar", modifier = Modifier.size(16.dp))
+                                                }
+                                            }
+                                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                                            LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                                                items(clusterEvents) { event ->
+                                                    val creatorProfile = state.creatorProfiles[event.creatorId]
+                                                    val creatorName = creatorProfile?.nickname ?: "Usuario"
+                                                    val dateFormat = remember(event.id) { java.time.format.DateTimeFormatter.ofPattern("EEE dd MMM yyyy HH:mm", java.util.Locale("es", "CL")) }
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clickable { onEventClick(event.id) }
+                                                            .padding(vertical = 8.dp),
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text(event.eventType.emoji, fontSize = 20.sp)
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            Text(
+                                                                text = event.title,
+                                                                style = MaterialTheme.typography.bodyMedium,
+                                                                fontWeight = FontWeight.Medium,
+                                                                maxLines = 1,
+                                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                                            )
+                                                            Text(
+                                                                text = dateFormat.format(java.time.Instant.ofEpochMilli(event.startAt).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime()),
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                            )
+                                                        }
+                                                        FilledTonalButton(
+                                                            onClick = { onEventClick(event.id) },
+                                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                                        ) {
+                                                            Text("Ver", style = MaterialTheme.typography.labelSmall)
+                                                        }
+                                                    }
+                                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                                }
+                                            }
+                                        }
+                                    }
+                                } ?: selectedMapEvent?.let { event ->
                                     val creatorProfile = state.creatorProfiles[event.creatorId]
                                     val creatorName = creatorProfile?.nickname ?: "Usuario"
 
@@ -723,15 +773,14 @@ fun HomeScreen(
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     color = MaterialTheme.colorScheme.primary
                                                 )
-                                                // 🕐 Fecha y hora
-                                                val dateFormat = remember { java.text.SimpleDateFormat("EEE dd MMM · HH:mm", java.util.Locale("es", "CL")) }
+                                                val dateFormat = remember { java.time.format.DateTimeFormatter.ofPattern("EEE dd MMM yyyy HH:mm", java.util.Locale("es", "CL")) }
                                                 Text(
-                                                    text = "🕐 ${dateFormat.format(java.util.Date(event.startAt))}",
+                                                    text = dateFormat.format(java.time.Instant.ofEpochMilli(event.startAt).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime()),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                                 Text(
-                                                    text = "por $creatorName · ${event.commune}",
+                                                    text = "por $creatorName en ${event.commune}",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     maxLines = 1,
@@ -863,9 +912,11 @@ fun HomeScreen(
     // Muestra la guía justo cuando el feed tiene datos (o después de 2 segundos)
     if (!hasSeenHomeGuide.value) {
         HomeGuideOverlay(
-            onDismiss = {
+            onDismiss = { dontShowAgain ->
                 hasSeenHomeGuide.value = true
-                sharedPrefs.edit().putBoolean("home_guide_seen", true).apply()
+                if (dontShowAgain) {
+                    sharedPrefs.edit().putBoolean("home_guide_seen", true).apply()
+                }
             }
         )
     }

@@ -1,5 +1,6 @@
 package com.eventos.banana.ui.ranking
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -21,8 +22,15 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import android.content.Context
+import com.eventos.banana.R
+import com.eventos.banana.ui.components.SkeletonCircle
+import com.eventos.banana.ui.components.SkeletonTextLine
+import kotlinx.coroutines.delay
 import com.eventos.banana.domain.model.UserProfile
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -35,15 +43,15 @@ fun RankingScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var selectedTabIndex by remember { mutableIntStateOf(0) }
-    val tabs = listOf("🏆 Más Activos", "⭐ Mejor Calificados")
+    val tabs = listOf(stringResource(R.string.ranking_tab_most_active), stringResource(R.string.ranking_tab_best_rated))
 
     // Carga inicial con el userId para filtrar bloqueados
     LaunchedEffect(currentUserId) {
         viewModel.loadRankings(currentUserId)
     }
 
-    val sharedPrefs = androidx.compose.ui.platform.LocalContext.current
-        .getSharedPreferences("banana_prefs", android.content.Context.MODE_PRIVATE)
+    val sharedPrefs = LocalContext.current
+        .getSharedPreferences("banana_prefs", Context.MODE_PRIVATE)
     val hasSeenRankingGuide = remember { mutableStateOf(
         sharedPrefs.getBoolean("ranking_guide_seen", false)
     ) }
@@ -51,10 +59,10 @@ fun RankingScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Ranking Global", style = MaterialTheme.typography.titleLarge) },
+                title = { Text(stringResource(R.string.ranking_title), style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
                     }
                 }
             )
@@ -88,18 +96,18 @@ fun RankingScreen(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            com.eventos.banana.ui.components.SkeletonCircle(50.dp)
+                            SkeletonCircle(50.dp)
                             Spacer(Modifier.width(16.dp))
-                            com.eventos.banana.ui.components.SkeletonTextLine(120.dp)
+                            SkeletonTextLine(120.dp)
                             Spacer(Modifier.weight(1f))
-                            com.eventos.banana.ui.components.SkeletonTextLine(40.dp)
+                            SkeletonTextLine(40.dp)
                         }
                     }
                     
                     // Fallback loader if it takes too long
                     var showFallback by remember { mutableStateOf(false) }
                     LaunchedEffect(Unit) {
-                        kotlinx.coroutines.delay(2000)
+                        delay(2000)
                         showFallback = true
                     }
                     if (showFallback) {
@@ -121,7 +129,7 @@ fun RankingScreen(
                 
                 if (usersToShow.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                        Text("Aún no hay suficientes datos para el ranking.", style = MaterialTheme.typography.bodyLarge)
+                        Text(stringResource(R.string.ranking_empty), style = MaterialTheme.typography.bodyLarge)
                     }
                 } else {
                     LazyColumn(
@@ -145,7 +153,7 @@ fun RankingScreen(
         }
     }
 
-    // Show guide overlay on first visit (DESPUÉS del Scaffold)
+    // Show guide overlay on first visit (DESPU�S del Scaffold)
     if (!hasSeenRankingGuide.value && !uiState.isLoading && uiState.errorMessage == null) {
         RankingGuideOverlay(
             onDismiss = {
@@ -165,9 +173,9 @@ fun RankingUserItem(
 ) {
     // Colores para el Top 3 (Podio)
     val (podiumColor, positionText) = when (position) {
-        1 -> Color(0xFFFFD700) to "🥇" // Oro
-        2 -> Color(0xFFC0C0C0) to "🥈" // Plata
-        3 -> Color(0xFFCD7F32) to "🥉" // Bronce
+        1 -> Color(0xFFFFD700) to "G" // Oro
+        2 -> Color(0xFFC0C0C0) to "H" // Plata
+        3 -> Color(0xFFCD7F32) to "I" // Bronce
         else -> MaterialTheme.colorScheme.surfaceVariant to "#$position"
     }
 
@@ -178,7 +186,7 @@ fun RankingUserItem(
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = containerColor,
-        border = if (isTop3) androidx.compose.foundation.BorderStroke(2.dp, borderColor) else null,
+        border = if (isTop3) BorderStroke(2.dp, borderColor) else null,
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }
@@ -187,7 +195,7 @@ fun RankingUserItem(
             modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Posición
+            // Posici�n
             Text(
                 text = positionText,
                 style = if (isTop3) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
@@ -202,7 +210,7 @@ fun RankingUserItem(
             if (!user.profilePictureUrl.isNullOrEmpty()) {
                 AsyncImage(
                     model = user.profilePictureUrl,
-                    contentDescription = "Avatar de ${user.nickname}",
+                    contentDescription = stringResource(R.string.ranking_avatar_desc, user.nickname),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(50.dp)
@@ -239,16 +247,16 @@ fun RankingUserItem(
                     )
                     if (user.isFounder) {
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("🚀", style = MaterialTheme.typography.bodySmall)
+                        Text("�", style = MaterialTheme.typography.bodySmall)
                     } else if (user.isGold) {
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("✨", style = MaterialTheme.typography.bodySmall)
+                        Text("(", style = MaterialTheme.typography.bodySmall)
                     }
                     if (user.identityVerified) {
                         Spacer(modifier = Modifier.width(4.dp))
                         Icon(
                             imageVector = Icons.Default.CheckCircle,
-                            contentDescription = "Identidad verificada",
+                            contentDescription = stringResource(R.string.profile_identity_verified),
                             tint = Color(0xFF2E7D32),
                             modifier = Modifier.size(14.dp)
                         )
@@ -266,7 +274,7 @@ fun RankingUserItem(
                 }
             }
 
-            // Métrica
+            // M�trica
             Column(horizontalAlignment = Alignment.End) {
                 if (isScoreMode) {
                     Text(
@@ -275,7 +283,7 @@ fun RankingUserItem(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    Text("pts", style = MaterialTheme.typography.labelSmall)
+                    Text(stringResource(R.string.ranking_pts), style = MaterialTheme.typography.labelSmall)
                 } else {
                     val avg = if (user.ratingCount > 0) user.ratingSum / user.ratingCount else 0.0
                     Text(
@@ -285,7 +293,7 @@ fun RankingUserItem(
                         color = Color(0xFFFFB300)
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Star, "Estrella", tint = Color(0xFFFFB300), modifier = Modifier.size(12.dp))
+                        Icon(Icons.Default.Star, stringResource(R.string.common_star), tint = Color(0xFFFFB300), modifier = Modifier.size(12.dp))
                         Spacer(modifier = Modifier.width(2.dp))
                         Text("(${user.ratingCount})", style = MaterialTheme.typography.labelSmall)
                     }

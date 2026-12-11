@@ -4,7 +4,7 @@ import * as admin from "firebase-admin";
 admin.initializeApp();
 
 export { onNotificationCreated, cleanupOrphanedTokens } from "./notifications";
-export { onRatingCreated } from "./rating-triggers";
+export { onRatingCreated, onRatingUpdated } from "./rating-triggers";
 export {
   onEventCreatedNotifyZone,
   onEventRatableReminder,
@@ -16,16 +16,20 @@ export {
   onUserCreated, 
   redeemFounderCode, 
   validateAndGrantPurchase,
+  issueReauthToken,
   syncEmailVerificationOnSignIn,
   scheduledEmailVerificationSync 
 } from "./user-lifecycle";
-export { cleanupUsersDatabase, createPromoCode, createCampaign, toggleCampaignActive } from "./admin-functions";
+export { cleanupUsersDatabase, createPromoCode, createCampaign, toggleCampaignActive, setAdminUser } from "./admin-functions";
 export { checkRateLimitGuard, scheduledRateLimitCleanup, recordProfileView } from "./security-functions";
 export { geocodeExternalLocation } from "./external-event-geocoder";
 export { setupExternalEventBot, addExternalSource, removeExternalSource, listExternalSources } from "./external-event-sources";
 export { scheduledCheckExternalSources, runSchedulerNow } from "./external-event-scheduler";
 export { publishExternalEvent, listPendingExternalEvents, approveExternalEvent, rejectExternalEvent, processInstagramUrl } from "./external-event-admin-workflow";
 export { listCreatedExternalEvents, deleteExternalEvent } from "./external-event-admin-workflow";
+export { repairCorruptedConversations } from "./conversation-cleanup";
+export { cleanupExpiredSocialAudit } from "./social-audit-cleanup";
+export { deleteUserAccount } from "./user-deletion";
 
 
 /**
@@ -41,9 +45,12 @@ import {
   acceptFriendRequestV2,
   rejectFriendRequestV2,
   removeFriendV2,
+  cancelFriendRequestV2,
   verifySocialSystemConsistency,
   repairUserCounters,
-  getDiscoverySuggestionsV2
+  getDiscoverySuggestionsV2,
+  migrateLegacyToV2,
+  repairGhostCounters
 } from "./socialSystemV2";
 
 export {
@@ -51,7 +58,10 @@ export {
   acceptFriendRequestV2,
   rejectFriendRequestV2,
   removeFriendV2,
+  cancelFriendRequestV2,
   verifySocialSystemConsistency,
   repairUserCounters,
-  getDiscoverySuggestionsV2
+  getDiscoverySuggestionsV2,
+  migrateLegacyToV2,
+  repairGhostCounters
 };

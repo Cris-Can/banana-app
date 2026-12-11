@@ -36,9 +36,9 @@ class UpdateProfileSettingsUseCase @Inject constructor(
         }
     }
 
-    suspend fun updateNotifyEventsByCommune(uid: String, enabled: Boolean, region: String?, commune: String?): Result<Unit> {
+    suspend fun updateNotifyEventsByCommune(uid: String, enabled: Boolean): Result<Unit> {
         return try {
-            userRepository.updateNotifyEventsByCommune(uid, enabled, region, commune)
+            userRepository.updateNotifyEventsByCommune(uid, enabled)
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)

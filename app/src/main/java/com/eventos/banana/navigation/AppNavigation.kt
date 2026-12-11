@@ -6,24 +6,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.launch
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.navigation.NavType
 import androidx.navigation.compose.*
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
-import androidx.navigation.navArgument
-import androidx.navigation.navDeepLink
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.AnimatedVisibilityScope
-import com.eventos.banana.domain.model.EventDetailUiState
-import com.eventos.banana.domain.model.ExactLocation
-import com.eventos.banana.domain.model.SessionState
 import com.eventos.banana.ui.auth.*
+import com.eventos.banana.domain.model.SessionState
 import com.eventos.banana.ui.event.*
 import com.eventos.banana.ui.home.*
 import com.eventos.banana.ui.messages.*
@@ -44,10 +35,6 @@ fun AppNavigation(
 
     val navController = rememberNavController()
     
-    // Check if we have a session to decide real start if not splash
-    // ... logic simplifies to: checking sessionViewModel state later
-
-    // ... (rest of vals)
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val sharedPreferences = remember {
@@ -80,7 +67,13 @@ fun AppNavigation(
         Screen.Search.route,
         Screen.Conversations.route,
         Screen.Profile.route
-    )
+    ) || currentRoute?.startsWith("friends") == true
+
+    LaunchedEffect(Unit) {
+        sessionViewModel.mensajesReselect.collect {
+            navController.navigate(Screen.Friends().route)
+        }
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -89,7 +82,9 @@ fun AppNavigation(
                 com.eventos.banana.ui.navigation.BottomNavBar(
                     navController = navController,
                     currentRoute = currentRoute,
-                    sessionViewModel = sessionViewModel
+                    sessionViewModel = sessionViewModel,
+                    onExplorarReselect = { sessionViewModel.onExplorarReselect() },
+                    onMensajesReselect = { sessionViewModel.onMensajesReselect() }
                 )
             }
         }
@@ -140,6 +135,7 @@ fun AppNavigation(
                 profileGraph(
                     navController = navController,
                     sessionViewModel = sessionViewModel,
+                    notificationViewModel = notificationViewModel,
                     sharedPreferences = sharedPreferences,
                     onThemeChanged = onThemeChanged
                 )
@@ -159,12 +155,16 @@ fun AppNavigation(
 
     // ---------- SESSION REDIRECTION ----------
     val navigator = remember(navController) { Navigator(navController) }
-    
-    LaunchedEffect(sessionState, sessionViewModel.isVerificationChecked) {
+
+    LaunchedEffect(sessionState, sessionViewModel.isVerificationChecked.value, sessionViewModel.isEmailVerified.value) {
+        if (sessionState == SessionState.LOADING) return@LaunchedEffect
+        if (sessionState == SessionState.AUTHENTICATED) {
+            if (!sessionViewModel.isVerificationChecked.value) return@LaunchedEffect
+        }
         navigator.handleSessionRedirection(
             sessionState = sessionState,
-            isVerificationChecked = sessionViewModel.isVerificationChecked,
-            isEmailVerified = sessionViewModel.isEmailVerified,
+            isVerificationChecked = sessionViewModel.isVerificationChecked.value,
+            isEmailVerified = sessionViewModel.isEmailVerified.value,
             hasSeenOnboarding = hasSeenOnboarding.value,
             startDestination = startDestination
         )

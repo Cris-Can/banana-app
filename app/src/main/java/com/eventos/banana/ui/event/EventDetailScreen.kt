@@ -27,6 +27,9 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Share
@@ -70,24 +73,34 @@ fun EventDetailScreen(
     onResetActionState: () -> Unit = {},
     joinSubmissionState: com.eventos.banana.ui.event.JoinSubmissionState = com.eventos.banana.ui.event.JoinSubmissionState.Idle,
     onResetJoinSubmissionState: () -> Unit = {},
-    adUnlockState: com.eventos.banana.ui.event.EventDetailViewModel.UnlockState = com.eventos.banana.ui.event.EventDetailViewModel.UnlockState.Idle,
+    adUnlockState: UnlockState = UnlockState.Idle,
     onWatchAd: () -> Unit = {},
     onResetAdUnlockState: () -> Unit = {},
+    onEditEvent: () -> Unit = {},
+    onShareInBanana: (String) -> Unit = {},
+    searchUsers: suspend (String) -> List<com.eventos.banana.domain.model.UserProfile> = { emptyList() },
+    onInviteCollaborator: suspend (String) -> Unit = {},
+    onAcceptCollaborator: () -> Unit = {},
+    onUpdateDescription: suspend (String) -> Unit = {},
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope
 ) {
     val context = LocalContext.current
     val isCreator = event.creatorId == currentUserId
+    val isCollab = event.collaborators.contains(currentUserId)
+    val isOrganizer = isCreator || isCollab
     val isApproved = event.approvedParticipants.contains(currentUserId)
     val isPending = event.pendingRequests.any { it.userId == currentUserId }
     val isRejected = event.rejectedParticipants.contains(currentUserId)
     
-    // 🌍 Public Events Visibility Rules
+    //  Public Events Visibility Rules
     val canSeeFeed = isCreator || isApproved || event.isPublic
 
     // Guide State
     val sharedPreferences = remember { context.getSharedPreferences("banana_prefs", android.content.Context.MODE_PRIVATE) }
     var showGuide by remember { mutableStateOf(false) }
+    var showShareDialog by remember { mutableStateOf(false) }
+    var showInviteDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         if (!sharedPreferences.getBoolean("event_detail_guide_seen", false)) {
@@ -115,14 +128,14 @@ fun EventDetailScreen(
     var selectedTab by remember { mutableStateOf(initialTab) }
     val tabs = listOf("Detalles", "Muro")
 
-    // 📏 Header Measurement
+    // � Header Measurement
     var headerHeightPx by remember { mutableStateOf(0f) }
     val headerHeightDp = with(LocalDensity.current) { headerHeightPx.toDp() }
     
-    // 🎨 Dynamic Header Style
+    // � Dynamic Header Style
     val isDetailsTab = selectedTab == 0
     val headerBackground = if (isDetailsTab) {
-        androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.5f) // ✨ Transparent for Image
+        androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.5f) // ( Transparent for Image
     } else {
         MaterialTheme.colorScheme.surface // Opaque for Wall
     }
@@ -161,8 +174,8 @@ fun EventDetailScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.DateRange, null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(8.dp))
-                        val dateFormat = java.text.SimpleDateFormat("EEEE d 'de' MMMM, HH:mm", Locale.forLanguageTag("es-ES"))
-                        val dateStr = dateFormat.format(java.util.Date(event.startAt))
+                        val dateFormat = DateTimeFormatter.ofPattern("EEEE d 'de' MMMM, HH:mm", Locale.forLanguageTag("es-ES"))
+                        val dateStr = dateFormat.format(Instant.ofEpochMilli(event.startAt).atZone(ZoneId.systemDefault()).toLocalDateTime())
                             .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
                         Text(dateStr, style = MaterialTheme.typography.bodyLarge)
                     }
@@ -193,13 +206,54 @@ fun EventDetailScreen(
                     )
 
 
+                                                            // Acciones para colaboradores y creador
+                    val isPendingCollab = event.pendingCollaboratorInvites.contains(currentUserId)
+                    if (isPendingCollab && currentUserId != event.creatorId) {
+                        Button(
+                            onClick = onAcceptCollaborator,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Aceptar invitaci\u00f3n de co-organizador")
+                        }
+                    }
+                    if (isOrganizer) {
+                        OutlinedButton(
+                            onClick = onEditEvent,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Editar evento")
+                        }
+                    }
+                    // ========== CO-ORGANIZADORES ==========
+
+                    if (isOrganizer) {
+                        OutlinedButton(
+                            onClick = { showInviteDialog = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("+ Invitar co-organizador")
+                        }
+                    }
+                    if (event.collaborators.isNotEmpty()) {
+                        Text("Co-organizadores:", style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
+                        event.collaborators.forEach { collabId ->
+                            val collabProfile = (eventState as? com.eventos.banana.domain.model.EventDetailUiState.Success)
+                                ?.userProfiles?.get(collabId)
+                            val collabName = collabProfile?.nickname ?: collabId.take(8) + "..."
+                            Text("@$collabName", style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                                color = androidx.compose.material3.MaterialTheme.colorScheme.primary)
+                        }
+                    }
+
                     // ========== PARTICIPANTES ==========
+
                     com.eventos.banana.ui.event.components.EventDetailParticipantsCard(
                         event = event,
                         eventState = eventState,
-                        isCreator = isCreator,
+                        isOrganizer = isOrganizer,
                         isApproved = isApproved,
                         onUserClick = onUserClick,
+                        onRemoveParticipant = onRemoveParticipant,
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -226,14 +280,14 @@ fun EventDetailScreen(
                 when (event.status) {
                     EventStatus.CANCELLED -> {
                         Text(
-                            "❌ Evento cancelado",
+                            "L Evento cancelado",
                             color = MaterialTheme.colorScheme.error,
                             fontWeight = FontWeight.Bold
                         )
                     }
 
                     EventStatus.CLOSED -> {
-                        Text("🔒 Evento cerrado", fontWeight = FontWeight.Bold)
+                        Text(" Evento cerrado", fontWeight = FontWeight.Bold)
                     }
 
                     EventStatus.OPEN -> Unit
@@ -251,6 +305,7 @@ fun EventDetailScreen(
                 com.eventos.banana.ui.event.components.EventDetailActionButtons(
                     event = event,
                     isCreator = isCreator,
+                    isOrganizer = isOrganizer,
                     isApproved = isApproved,
                     isPending = isPending,
                     isRejected = isRejected,
@@ -266,11 +321,11 @@ fun EventDetailScreen(
 
 
                 // SOLICITUDES PENDIENTES
-                if (isCreator && event.pendingRequests.isNotEmpty()) {
+                if (isOrganizer && event.pendingRequests.isNotEmpty()) {
                     HorizontalDivider()
                     Text(stringResource(com.eventos.banana.R.string.event_detail_pending_requests), style = MaterialTheme.typography.titleMedium)
 
-                    // ⚡ FAST PASS: Ordenar Gold primero
+                    // � FAST PASS: Ordenar Gold primero
                     val sortedRequests = event.pendingRequests.sortedByDescending { request ->
                          val profile = (eventState as? com.eventos.banana.domain.model.EventDetailUiState.Success)
                                     ?.userProfiles?.get(request.userId)
@@ -295,7 +350,10 @@ fun EventDetailScreen(
                                     )
                                     if (isGold) {
                                         Spacer(Modifier.width(4.dp))
-                                        Text("👑", style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            "\uD83D\uDC51",
+                                            style = MaterialTheme.typography.titleMedium
+                                        )
                                         Spacer(Modifier.width(4.dp))
                                         // Optional: "Fast Pass" label
                                         Surface(
@@ -375,7 +433,7 @@ fun EventDetailScreen(
                     }
                 }
                 
-                // 🛑 SAFETY SPACER FOR NAVIGATION BARS 🛑
+                // � SAFETY SPACER FOR NAVIGATION BARS �
                 Spacer(modifier = Modifier.height(80.dp))
                 Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
                 }
@@ -383,7 +441,7 @@ fun EventDetailScreen(
         } else {
             // MURO TAB
             Column(modifier = Modifier.fillMaxSize()) {
-                // 🛑 Spacer for Header (Dynamic Height)
+                // � Spacer for Header (Dynamic Height)
                  Spacer(modifier = Modifier.height(headerHeightDp))
                  
                 if (canSeeFeed) {
@@ -418,6 +476,7 @@ fun EventDetailScreen(
         onTabSelected = { selectedTab = it },
         isSaved = isSaved,
         onToggleSave = onToggleSave,
+        onShareInBanana = { showShareDialog = true },
         headerBackground = headerBackground,
         onHeaderHeightMeasured = { height -> headerHeightPx = height },
         modifier = Modifier.align(Alignment.TopCenter)
@@ -431,7 +490,7 @@ fun EventDetailScreen(
         })
     }
 
-    // 🎉 Success Overlay (Join Event)
+    // � Success Overlay (Join Event)
     var showSuccess by remember { mutableStateOf(false) }
     // Detect successful join (Transition from Joining=true to Joining=false AND (Approved or Pending))
     val wasJoining = remember { mutableStateOf(false) }
@@ -465,7 +524,7 @@ fun EventDetailScreen(
     }
 } // End Outer Box (includes overlays)
 
-    // ========== 📺 AD UNLOCK DIALOG (JOIN) ==========
+    // ========== � AD UNLOCK DIALOG (JOIN) ==========
     var showAdDialog by remember { mutableStateOf(false) }
     
     LaunchedEffect(joinSubmissionState) {
@@ -478,7 +537,7 @@ fun EventDetailScreen(
     if (showAdDialog) {
         AlertDialog(
             onDismissRequest = { 
-                if (adUnlockState !is com.eventos.banana.ui.event.EventDetailViewModel.UnlockState.LoadingAd) {
+                if (adUnlockState !is UnlockState.LoadingAd) {
                     showAdDialog = false 
                     onResetJoinSubmissionState()
                     onResetAdUnlockState()
@@ -486,34 +545,37 @@ fun EventDetailScreen(
             },
             title = {
                 when (adUnlockState) {
-                    is com.eventos.banana.ui.event.EventDetailViewModel.UnlockState.Unlocked -> Text("¡Desbloqueado! 🎉")
+                    is UnlockState.Unlocked -> Text("¡Desbloqueado! 🎉")
                     else -> Text("Límite de Solicitudes")
                 }
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when (val state = adUnlockState) {
-                        is com.eventos.banana.ui.event.EventDetailViewModel.UnlockState.Idle -> {
+                        is UnlockState.Idle -> {
                             Text("Has alcanzado tu límite gratuito. Puedes ver 2 anuncios para desbloquear 1 solicitud extra.")
                         }
-                        is com.eventos.banana.ui.event.EventDetailViewModel.UnlockState.LoadingAd -> {
+                        is UnlockState.LoadingAd -> {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
                                 Spacer(Modifier.width(8.dp))
                                 Text("Cargando anuncio...")
                             }
                         }
-                        is com.eventos.banana.ui.event.EventDetailViewModel.UnlockState.Progress -> {
+                        is UnlockState.Progress -> {
                             LinearProgressIndicator(
                                 progress = { state.watched.toFloat() / state.required.toFloat() },
                                 modifier = Modifier.fillMaxWidth().height(8.dp)
                             )
                             Text("Has visto ${state.watched} de ${state.required} anuncios. ¡Falta poco!")
                         }
-                        is com.eventos.banana.ui.event.EventDetailViewModel.UnlockState.Unlocked -> {
+                        is UnlockState.Unlocked -> {
                             Text("¡Ya tienes un cupo extra! Presiona Unirse otra vez.")
                         }
-                        is com.eventos.banana.ui.event.EventDetailViewModel.UnlockState.Error -> {
+                        is UnlockState.AlreadyMaxed -> {
+                            Text("Has alcanzado el límite de desbloqueos permitidos por este ciclo.")
+                        }
+                        is UnlockState.Error -> {
                             Text("Hubo un problema: ${state.message}", color = MaterialTheme.colorScheme.error)
                         }
                     }
@@ -521,7 +583,7 @@ fun EventDetailScreen(
             },
             confirmButton = {
                 when (val state = adUnlockState) {
-                    is com.eventos.banana.ui.event.EventDetailViewModel.UnlockState.Unlocked -> {
+                    is UnlockState.Unlocked -> {
                         Button(onClick = { 
                             showAdDialog = false 
                             onResetJoinSubmissionState()
@@ -530,16 +592,16 @@ fun EventDetailScreen(
                             Text("Continuar")
                         }
                     }
-                    is com.eventos.banana.ui.event.EventDetailViewModel.UnlockState.LoadingAd -> { /* Loading */ }
+                    is UnlockState.LoadingAd -> { /* Loading */ }
                     else -> {
                         Button(onClick = onWatchAd) {
-                            Text(if (state is com.eventos.banana.ui.event.EventDetailViewModel.UnlockState.Progress) "Ver Siguiente" else "Ver Anuncio")
+                            Text(if (state is UnlockState.Progress) "Ver Siguiente" else "Ver Anuncio")
                         }
                     }
                 }
             },
             dismissButton = {
-                if (adUnlockState !is com.eventos.banana.ui.event.EventDetailViewModel.UnlockState.LoadingAd && adUnlockState !is com.eventos.banana.ui.event.EventDetailViewModel.UnlockState.Unlocked) {
+                if (adUnlockState !is UnlockState.LoadingAd && adUnlockState !is UnlockState.Unlocked) {
                     TextButton(onClick = { 
                         showAdDialog = false 
                         onResetJoinSubmissionState()
@@ -549,6 +611,25 @@ fun EventDetailScreen(
                     }
                 }
             }
+        )
+    }
+
+    if (showShareDialog) {
+        SharePrivateEventDialog(
+            eventTitle = event.title,
+            currentUserId = currentUserId,
+            searchUsers = searchUsers,
+            onShare = { targetUserId -> onShareInBanana(targetUserId) },
+            onDismiss = { showShareDialog = false }
+        )
+    }
+    if (showInviteDialog) {
+        InviteCollaboratorDialog(
+            eventTitle = event.title,
+            currentUserId = currentUserId,
+            searchUsers = searchUsers,
+            onInvite = { targetUserId -> onInviteCollaborator(targetUserId) },
+            onDismiss = { showInviteDialog = false }
         )
     }
 }

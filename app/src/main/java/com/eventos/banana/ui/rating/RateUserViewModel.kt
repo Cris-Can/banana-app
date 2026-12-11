@@ -15,7 +15,6 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
 
 import com.eventos.banana.ui.util.ResultState
 
@@ -63,7 +62,8 @@ class RateUserViewModel @AssistedInject constructor(
         loadJob = viewModelScope.launch {
             try {
                 // 1. Check if already rated
-                val rated = ratingRepository.hasUserRated(eventId, currentUserId, targetUserId)
+                val rated = ratingRepository.getAlreadyRatedUsers(eventId, currentUserId)
+                    .getOrDefault(emptySet()).contains(targetUserId)
                 
                 // 2. Get target user profile
                 val targetProfile = userRepository.getUserProfile(targetUserId)

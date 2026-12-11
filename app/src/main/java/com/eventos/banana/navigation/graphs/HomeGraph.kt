@@ -82,13 +82,39 @@ fun NavGraphBuilder.homeGraph(
         NotificationsScreen(
             notifications = notifications,
             onBack = { navController.popBackStack() },
+            onNotificationDelete = { notification ->
+                notificationViewModel.deleteNotification(notification.id)
+            },
             onNotificationClick = { notification ->
                 notificationViewModel.markAllAsRead(userId)
                 when (notification.type) {
-                    NotificationType.FRIEND_REQUEST -> navController.navigate(Screen.Friends().route)
-                    NotificationType.NEW_MESSAGE -> notification.eventId?.let { id -> navController.navigate(Screen.Chat(id).route) }
-                    NotificationType.FRIEND_ACCEPTED -> notification.fromUserId?.let { id -> navController.navigate(Screen.PublicProfile(id).route) }
-                    else -> notification.eventId?.let { id -> navController.navigate(Screen.EventDetail(id).route) }
+                    NotificationType.FRIEND_REQUEST ->
+                        navController.navigate(Screen.Friends(tab = 1).route)
+                    NotificationType.NEW_MESSAGE ->
+                        notification.conversationId?.let { navController.navigate(Screen.Chat(it).route) }
+                    NotificationType.FRIEND_ACCEPTED,
+                    NotificationType.RATING ->
+                        notification.fromUserId?.let { navController.navigate(Screen.PublicProfile(it).route) }
+                    NotificationType.PROFILE_VIEW ->
+                        notification.fromUserId?.let { navController.navigate(Screen.PublicProfile(it).route) }
+                    NotificationType.JOIN_REQUEST_SENT,
+                    NotificationType.JOIN_APPROVED,
+                    NotificationType.JOIN_REJECTED,
+                    NotificationType.EVENT_CREATED,
+                    NotificationType.EVENT_CANCELLED,
+                    NotificationType.EVENT_CLOSED,
+                    NotificationType.REMOVED_FROM_EVENT,
+                    NotificationType.RATING_REMINDER ->
+                        notification.eventId?.let { navController.navigate(Screen.EventDetail(it).route) }
+                    NotificationType.EVENT_UPDATE,
+                    NotificationType.EVENT_WALL_POST ->
+                        notification.eventId?.let { navController.navigate(Screen.EventDetail(it, tab = 1).route) }
+                    NotificationType.EVENT_MENTION,
+                    NotificationType.EVENT_SHARED,
+                    NotificationType.COLLABORATOR_INVITE,
+                    NotificationType.COLLABORATOR_ACCEPTED ->
+                        notification.eventId?.let { navController.navigate(Screen.EventDetail(it).route) }
+                    NotificationType.GENERIC -> { /* no navigation */ }
                 }
             }
         )

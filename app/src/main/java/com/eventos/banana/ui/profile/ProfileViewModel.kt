@@ -1,7 +1,11 @@
 package com.eventos.banana.ui.profile
 
+import android.app.Application
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import com.eventos.banana.data.remote.model.EventDto
 import com.eventos.banana.data.repository.UserRepository
 import kotlinx.coroutines.async
@@ -14,7 +18,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import timber.log.Timber
+import com.eventos.banana.core.logging.AppLogger
+import com.eventos.banana.workers.CleanupWorker
+import com.google.firebase.auth.FirebaseAuth
 
 sealed class ProfileUiState {
     object Idle : ProfileUiState()
@@ -25,12 +31,14 @@ sealed class ProfileUiState {
 
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
+    private val application: Application,
     private val userRepository: UserRepository,
     private val authRepository: com.eventos.banana.data.repository.AuthRepository,
     private val eventRepository: com.eventos.banana.data.repository.EventRepository,
     private val uploadProfilePhotoUseCase: com.eventos.banana.domain.usecase.profile.UploadProfilePhotoUseCase,
     private val updateProfileSettingsUseCase: com.eventos.banana.domain.usecase.profile.UpdateProfileSettingsUseCase,
-    private val createUserProfileUseCase: com.eventos.banana.domain.usecase.profile.CreateUserProfileUseCase
+    private val createUserProfileUseCase: com.eventos.banana.domain.usecase.profile.CreateUserProfileUseCase,
+    private val firebaseAuth: FirebaseAuth
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<ProfileUiState>(ProfileUiState.Idle)
@@ -42,10 +50,10 @@ class ProfileViewModel @Inject constructor(
 
 
     fun updateNickname(uid: String, nickname: String) {
-        android.util.Log.d("ProfileViewModel", "updateNickname called: uid='$uid', nickname='$nickname'")
+        AppLogger.d("updateNickname called: uid='$uid', nickname='$nickname'")
         
         if (uid.isBlank()) {
-            android.util.Log.e("ProfileViewModel", "UID is blank!")
+            AppLogger.e("UID is blank!")
             _uiState.value = ProfileUiState.Error("Error interno: UID vacío")
             return
         }
@@ -55,13 +63,18 @@ class ProfileViewModel @Inject constructor(
             return
         }
 
+        if (com.eventos.banana.util.TextSafetyUtils.containsToxicContent(nickname)) {
+            _uiState.value = ProfileUiState.Error("El nombre contiene palabras no permitidas")
+            return
+        }
+
         viewModelScope.launch {
             _uiState.value = ProfileUiState.Loading
             try {
                 userRepository.updateNickname(uid, nickname.trim())
                 _uiState.value = ProfileUiState.Success
             } catch (e: Exception) {
-                android.util.Log.e("ProfileViewModel", "updateNickname failed", e)
+                AppLogger.e(e, "updateNickname failed")
                 _uiState.value = ProfileUiState.Error(getFriendlyErrorMessage(e))
             }
         }
@@ -79,10 +92,10 @@ class ProfileViewModel @Inject constructor(
         }
     }
 
-    fun updateNotifyEventsByCommune(uid: String, enabled: Boolean, region: String?, commune: String?) {
+    fun updateNotifyEventsByCommune(uid: String, enabled: Boolean) {
         viewModelScope.launch {
             _uiState.value = ProfileUiState.Loading
-            val result = updateProfileSettingsUseCase.updateNotifyEventsByCommune(uid, enabled, region, commune)
+            val result = updateProfileSettingsUseCase.updateNotifyEventsByCommune(uid, enabled)
             if (result.isSuccess) {
                 _uiState.value = ProfileUiState.Success
             } else {
@@ -97,6 +110,34 @@ class ProfileViewModel @Inject constructor(
             try {
                 userRepository.updateNotifyEventWall(uid, enabled)
                 // Success - listener will update UI
+            } catch (e: Exception) {
+                _uiState.value = ProfileUiState.Error(getFriendlyErrorMessage(e))
+            }
+        }
+    }
+
+    fun updateProfileVisibility(uid: String, visible: Boolean) {
+        viewModelScope.launch {
+            try {
+                userRepository.updateProfileVisibility(uid, visible)
+                AppLogger.d("updateProfileVisibility($uid, $visible) -> OK")
+            } catch (e: Exception) {
+                AppLogger.e(e, "updateProfileVisibility FAILED: uid=$uid visible=$visible")
+                _uiState.value = ProfileUiState.Error(getFriendlyErrorMessage(e))
+            }
+        }
+    }
+
+    fun updateNotificationRetentionDays(uid: String, days: Int) {
+        viewModelScope.launch {
+            try {
+                userRepository.updateNotificationRetentionDays(uid, days)
+                val cleanupRequest = OneTimeWorkRequestBuilder<CleanupWorker>().build()
+                WorkManager.getInstance(application).enqueueUniqueWork(
+                    "immediate_cleanup",
+                    ExistingWorkPolicy.REPLACE,
+                    cleanupRequest
+                )
             } catch (e: Exception) {
                 _uiState.value = ProfileUiState.Error(getFriendlyErrorMessage(e))
             }
@@ -201,15 +242,15 @@ class ProfileViewModel @Inject constructor(
                 val result = uploadProfilePhotoUseCase(uid, imageBytes, isProfilePicture, isCoverPhoto)
                 
                 if (result.isSuccess) {
-                    android.util.Log.d("ProfileViewModel", "✅ Foto subida OK")
+                    AppLogger.d("✅ Foto subida OK")
                     _uiState.value = ProfileUiState.Success
                 } else {
                     val errorMsg = result.exceptionOrNull()?.message ?: "Error desconocido al subir foto"
-                    android.util.Log.e("ProfileViewModel", "❌ Error subiendo foto: $errorMsg")
+                    AppLogger.e("❌ Error subiendo foto: $errorMsg")
                     _uiState.value = ProfileUiState.Error(errorMsg)
                 }
             } catch (e: Exception) {
-                android.util.Log.e("ProfileViewModel", "❌ Exception en uploadPhoto", e)
+                AppLogger.e(e, "❌ Exception en uploadPhoto")
                 _uiState.value = ProfileUiState.Error(getFriendlyErrorMessage(e))
             } finally {
                 _isUploadingPhoto.value = false
@@ -294,8 +335,7 @@ class ProfileViewModel @Inject constructor(
     fun loadUserEvents(uid: String, savedEventIds: List<String>) {
         viewModelScope.launch {
             // Obtener email para debug
-            val currentUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
-            val authEmail = currentUser?.email ?: "No Auth Email"
+            val authEmail = firebaseAuth.currentUser?.email ?: "No Auth Email"
             var firestoreProfile = userRepository.getUserProfile(uid)
             val firestoreEmail = firestoreProfile?.email ?: "No FS Profile"
             
@@ -370,7 +410,9 @@ class ProfileViewModel @Inject constructor(
 
             } catch (e: Exception) {
                 _debugStatus.value = "Error Fatal: ${e.message}"
-                android.util.Log.e("ProfileViewModel", "Error loading user events", e)
+                AppLogger.e(e, "Error loading user events")
+                _historyEvents.value = emptyList()
+                _savedEvents.value = emptyList()
             }
         }
     }
@@ -455,7 +497,7 @@ class ProfileViewModel @Inject constructor(
                 if (result.isSuccess) {
                      val pair = result.getOrNull().also {
                          if (it == null) {
-                             Timber.w("getTopUsers returned success with null value")
+                             AppLogger.w("getTopUsers returned success with null value")
                          }
                      }
                      _leaderboardUsers.value = pair?.first ?: emptyList()

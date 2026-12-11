@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.eventos.banana.R
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.google.android.libraries.places.api.Places
@@ -98,11 +99,11 @@ fun GooglePlacesSearchDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        stringResource(com.eventos.banana.R.string.places_search_title),
+                        stringResource(R.string.places_search_title),
                         style = MaterialTheme.typography.titleLarge
                     )
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, stringResource(com.eventos.banana.R.string.common_close))
+                        Icon(Icons.Default.Close, stringResource(R.string.common_close))
                     }
                 }
 
@@ -112,7 +113,7 @@ fun GooglePlacesSearchDialog(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    label = { Text(stringResource(com.eventos.banana.R.string.places_search_hint)) },
+                    label = { Text(stringResource(R.string.places_search_hint)) },
                     leadingIcon = { Icon(Icons.Default.Search, null) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -151,7 +152,7 @@ fun GooglePlacesSearchDialog(
                     if (query.length > 2 && predictions.isEmpty() && !isLoading) {
                         item {
                             Text(
-                                stringResource(com.eventos.banana.R.string.places_no_results),
+                                stringResource(R.string.places_no_results),
                                 modifier = Modifier.padding(16.dp),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant

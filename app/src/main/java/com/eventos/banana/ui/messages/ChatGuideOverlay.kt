@@ -44,16 +44,16 @@ fun ChatGuideOverlay(onDismiss: () -> Unit) {
             ) {
                 Text("💬", style = MaterialTheme.typography.displaySmall)
                 Text(
-                    "Chat en Vivo",
+                    "Mensajes",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = Color.Black
                 )
                 Text(
-                    "• Envía mensajes a otros asistentes\n" +
-                    "• Usa \"Unirse\" para participar en eventos grupales\n" +
-                    "• Recibe notificaciones de nuevos mensajes\n" +
-                    "• Toca una conversación para leer mensajes antiguos",
+                    "• Chatea en tiempo real con otros asistentes\n" +
+                    "• Toca una conversación para ver el historial\n" +
+                    "• Mantén presionado un mensaje tuyo para eliminarlo\n" +
+                    "• Toca dos veces \"Mensajes\" en la barra inferior\n  para ir a tu lista de amigos",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.DarkGray,
                     textAlign = TextAlign.Start

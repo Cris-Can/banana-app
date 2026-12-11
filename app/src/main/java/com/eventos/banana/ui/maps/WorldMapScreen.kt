@@ -1,8 +1,6 @@
 package com.eventos.banana.ui.maps
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -11,16 +9,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.eventos.banana.domain.model.EventListUiState
 import com.eventos.banana.ui.event.EventListViewModel
+import com.eventos.banana.util.LocationHelper
 import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.*
@@ -45,7 +43,7 @@ fun WorldMapScreen(
 
     // 📍 Get Location one-off
     LaunchedEffect(Unit) {
-        val helper = com.eventos.banana.util.LocationHelper(context)
+        val helper = LocationHelper(context)
         val location = helper.getCurrentLocation()
         if (location != null) {
             viewModel.updateLocation(location.latitude, location.longitude)
@@ -137,14 +135,12 @@ fun WorldMapScreen(
                                 true
                             },
                              icon = if (!isExactVisible) {
-                                // Optional: Use a generic circle or different color for approximate?
-                                // For now keep default marker but maybe semi-transparent or different hue if possible
-                                com.google.android.gms.maps.model.BitmapDescriptorFactory.defaultMarker(
-                                    com.google.android.gms.maps.model.BitmapDescriptorFactory.HUE_VIOLET
+                                BitmapDescriptorFactory.defaultMarker(
+                                    BitmapDescriptorFactory.HUE_VIOLET
                                 )
                             } else {
-                                com.google.android.gms.maps.model.BitmapDescriptorFactory.defaultMarker(
-                                    com.google.android.gms.maps.model.BitmapDescriptorFactory.HUE_RED
+                                BitmapDescriptorFactory.defaultMarker(
+                                    BitmapDescriptorFactory.HUE_RED
                                 )
                             }
                         )

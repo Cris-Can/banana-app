@@ -4,6 +4,16 @@ import * as crypto from "crypto";
 
 const db = admin.firestore();
 
+async function requireAdmin(uid: string): Promise<void> {
+  const userRecord = await admin.auth().getUser(uid);
+  if (userRecord.customClaims?.admin === true) return;
+
+  const doc = await db.collection("users").doc(uid).get();
+  if (!doc.exists || doc.data()?.admin !== true) {
+    throw new HttpsError("permission-denied", "Solo un administrador puede ejecutar esta accion.");
+  }
+}
+
 /**
  * =====================================================
  * 🧹 LIMPIEZA MASIVA DE BASE DE DATOS (Mantenimiento)
@@ -14,19 +24,12 @@ const db = admin.firestore();
  * =====================================================
  */
 export const cleanupUsersDatabase = onCall(async (request) => {
-  // 1. Verificación de Autenticación y Admin
   if (!request.auth) {
-    throw new HttpsError("unauthenticated", "Debe iniciar sesión para realizar esta operación.");
+    throw new HttpsError("unauthenticated", "Debe iniciar sesion para realizar esta operacion.");
   }
+  await requireAdmin(request.auth.uid);
 
-  const callerUid = request.auth.uid;
-  const callerDoc = await db.collection("users").doc(callerUid).get();
-
-  if (!callerDoc.exists || callerDoc.data()?.admin !== true) {
-    throw new HttpsError("permission-denied", "Solo un administrador con privilegios puede ejecutar la limpieza.");
-  }
-
-  console.log(`[CLEANUP] Starting database cleanup by admin ${callerUid}...`);
+  console.log(`[CLEANUP] Starting database cleanup by admin ${request.auth.uid}...`);
 
   try {
     const usersSnap = await db.collection("users").get();
@@ -94,13 +97,8 @@ export const cleanupUsersDatabase = onCall(async (request) => {
  */
 export const createPromoCode = onCall(
   async (request) => {
-    if (!request.auth) throw new HttpsError("unauthenticated", "Debes iniciar sesión.");
-    const adminUid = request.auth.uid;
-
-    const adminDoc = await db.collection("users").doc(adminUid).get();
-    if (!adminDoc.exists || adminDoc.data()?.admin !== true) {
-      throw new HttpsError("permission-denied", "Privilegios insuficientes.");
-    }
+    if (!request.auth) throw new HttpsError("unauthenticated", "Debes iniciar sesion.");
+    await requireAdmin(request.auth.uid);
 
     const data = request.data || {};
     const type = (typeof data.type === "string" ? data.type.toUpperCase() : "FOUNDER");
@@ -142,7 +140,7 @@ export const createPromoCode = onCall(
                 usedCount: 0,
                 usedByList: [],
                 isActive: true,
-                createdBy: adminUid,
+                createdBy: request.auth.uid,
                 createdAt: admin.firestore.FieldValue.serverTimestamp()
             };
             if (campaignId) newPromoDoc.campaignId = campaignId;
@@ -168,13 +166,8 @@ export const createPromoCode = onCall(
  * =====================================================
  */
 export const createCampaign = onCall(async (request) => {
-    if (!request.auth) throw new HttpsError("unauthenticated", "Debes iniciar sesión.");
-    const adminUid = request.auth.uid;
-
-    const adminDoc = await db.collection("users").doc(adminUid).get();
-    if (!adminDoc.exists || adminDoc.data()?.admin !== true) {
-        throw new HttpsError("permission-denied", "Acceso denegado.");
-    }
+    if (!request.auth) throw new HttpsError("unauthenticated", "Debes iniciar sesion.");
+    await requireAdmin(request.auth.uid);
 
     const data = request.data || {};
     const name = typeof data.name === "string" ? data.name.trim() : "";
@@ -195,7 +188,7 @@ export const createCampaign = onCall(async (request) => {
         isActive: true,
         startAt: admin.firestore.Timestamp.fromMillis(startAt),
         endAt: admin.firestore.Timestamp.fromMillis(endAt),
-        createdBy: adminUid,
+        createdBy: request.auth.uid,
         createdAt: admin.firestore.FieldValue.serverTimestamp()
     };
 
@@ -221,13 +214,8 @@ export const createCampaign = onCall(async (request) => {
  * =====================================================
  */
 export const toggleCampaignActive = onCall(async (request) => {
-    if (!request.auth) throw new HttpsError("unauthenticated", "Debes iniciar sesión.");
-    const adminUid = request.auth.uid;
-
-    const adminDoc = await db.collection("users").doc(adminUid).get();
-    if (!adminDoc.exists || adminDoc.data()?.admin !== true) {
-        throw new HttpsError("permission-denied", "Acceso denegado.");
-    }
+    if (!request.auth) throw new HttpsError("unauthenticated", "Debes iniciar sesion.");
+    await requireAdmin(request.auth.uid);
 
     const { campaignId, isActive } = request.data;
     if (!campaignId || typeof isActive !== "boolean") {
@@ -243,4 +231,39 @@ export const toggleCampaignActive = onCall(async (request) => {
         lastModifiedAt: admin.firestore.FieldValue.serverTimestamp()
     });
     return { success: true };
+});
+
+/**
+ * =====================================================
+ * SET ADMIN USER - Admin Only
+ * Sets or revokes admin role via Custom Claims + Firestore.
+ * Custom Claims are the source of truth for Cloud Functions.
+ * Firestore field is kept for UI and Firestore Rules.
+ * =====================================================
+ */
+export const setAdminUser = onCall(async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Debes iniciar sesion.");
+  await requireAdmin(request.auth.uid);
+
+  const { targetUserId, isAdmin } = request.data;
+  if (!targetUserId || typeof isAdmin !== "boolean") {
+    throw new HttpsError("invalid-argument", "targetUserId y isAdmin (boolean) son requeridos.");
+  }
+
+  try {
+    // 1. Set Custom Claim (source of truth for Cloud Functions)
+    await admin.auth().setCustomUserClaims(targetUserId, { admin: isAdmin });
+
+    // 2. Update Firestore field (for UI + Firestore Rules)
+    await db.collection("users").doc(targetUserId).update({
+      admin: isAdmin,
+      adminUpdatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+
+    console.log(`[ADMIN] User ${targetUserId} admin=${isAdmin} (set by ${request.auth.uid})`);
+    return { success: true, isAdmin, message: `Admin ${isAdmin ? "otorgado" : "revocado"} correctamente.` };
+  } catch (error: any) {
+    console.error(`[ADMIN] Error setting admin for ${targetUserId}:`, error);
+    throw new HttpsError("internal", "Error al modificar privilegios de administrador.");
+  }
 });

@@ -1,7 +1,8 @@
 package com.eventos.banana.ui.admin
 
-import java.util.Date
-import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -25,8 +26,8 @@ fun ReportCard(
     val reason = report["reason"] as? String ?: "Sin razón"
     val reportedId = report["reportedId"] as? String ?: ""
     val reporterId = report["reporterId"] as? String ?: ""
-    val timestamp = (report["timestamp"] as? com.google.firebase.Timestamp)?.toDate() ?: Date()
-    val dateStr = SimpleDateFormat("dd MMM HH:mm", Locale.getDefault()).format(timestamp)
+    val timestamp = (report["timestamp"] as? com.google.firebase.Timestamp)?.toDate()?.time ?: System.currentTimeMillis()
+    val dateStr = DateTimeFormatter.ofPattern("dd MMM HH:mm", Locale.getDefault()).format(Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).toLocalDateTime())
 
     Card(
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),

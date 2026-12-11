@@ -2,7 +2,9 @@ package com.eventos.banana.domain.usecase.auth
 
 import com.eventos.banana.data.repository.AuthRepository
 import com.eventos.banana.data.repository.UserRepository
-
+import com.eventos.banana.core.logging.AppLogger
+import com.eventos.banana.core.error.ErrorMapper
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
 class LoginUseCase @Inject constructor(
@@ -21,13 +23,17 @@ class LoginUseCase @Inject constructor(
                     try {
                         userRepository.updateVerificationStatus(uid, true)
                     } catch (e: Exception) {
-                        android.util.Log.w("LoginUseCase", "Failed to sync verification status", e)
+                        if (e is CancellationException) throw e
+                        AppLogger.w(e, "LoginUseCase: Failed to sync verification status")
                     }
                 }
             }
             Result.success(isEmailVerified)
         } else {
-            Result.failure(Exception("Email o contraseña incorrectos"))
+            val exception = result.exceptionOrNull() ?: Exception("Error desconocido")
+            if (exception is CancellationException) throw exception
+            val error = ErrorMapper.mapToRepositoryError(exception, "login")
+            Result.failure(Exception(error.message))
         }
     }
 }

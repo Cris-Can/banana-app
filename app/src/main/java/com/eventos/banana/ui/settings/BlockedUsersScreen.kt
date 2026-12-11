@@ -18,7 +18,6 @@ import com.eventos.banana.data.repository.AuthRepository
 import com.eventos.banana.data.repository.UserRepository
 import com.eventos.banana.domain.model.UserProfile
 import kotlinx.coroutines.launch
-
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.eventos.banana.ui.profile.UserViewModel
 
@@ -26,10 +25,10 @@ import com.eventos.banana.ui.profile.UserViewModel
 @Composable
 fun BlockedUsersScreen(
     onBack: () -> Unit,
+    currentUid: String,
     onUserClick: (String) -> Unit = {},
     userViewModel: UserViewModel = hiltViewModel()
 ) {
-    val currentUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: ""
     val scope = rememberCoroutineScope()
 
     var blockedProfiles by remember { mutableStateOf<List<UserProfile>>(emptyList()) }

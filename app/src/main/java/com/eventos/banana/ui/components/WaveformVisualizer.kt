@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
 import kotlin.random.Random
 
@@ -40,7 +41,7 @@ fun WaveformVisualizer(
                 start = Offset(x, centerY - barHeight / 2),
                 end = Offset(x, centerY + barHeight / 2),
                 strokeWidth = barWidth,
-                cap = androidx.compose.ui.graphics.StrokeCap.Round
+                cap = StrokeCap.Round
             )
         }
     }

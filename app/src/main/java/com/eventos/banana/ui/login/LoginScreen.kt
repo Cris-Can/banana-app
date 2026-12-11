@@ -1,18 +1,26 @@
 package com.eventos.banana.ui.login
 
-import androidx.compose.foundation.clickable
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.animation.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource // ➕
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import com.eventos.banana.ui.components.Visibility
@@ -21,7 +29,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.eventos.banana.domain.model.LoginUiState
+import com.eventos.banana.util.TextSafetyUtils
 import kotlinx.coroutines.launch
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -30,7 +40,7 @@ fun LoginScreen(
     loginUiState: LoginUiState,
     registerUiState: com.eventos.banana.domain.model.RegisterUiState,
     onLogin: (String, String) -> Unit,
-    onRegister: (String, String, String, Long, String, String, String?, Double?, Double?, String?) -> Unit, 
+    onRegister: (String, String, String, Long, String, String, String?, Double?, Double?, String?, Uri?) -> Unit, 
     onForgotPassword: (String, (Boolean, String?) -> Unit) -> Unit,
     hasBiometricCredentials: Boolean = false,
     onBiometricLogin: () -> Unit = {},
@@ -51,10 +61,17 @@ fun LoginScreen(
     var invitationCode by remember { mutableStateOf("") }
     var showDatePicker by remember { mutableStateOf(false) }
     var isRegistering by remember { mutableStateOf(false) }
+    var acceptedTerms by remember { mutableStateOf(false) }
     var passwordVisible by remember { mutableStateOf(false) }
     var emailError by remember { mutableStateOf<String?>(null) }
     var passwordError by remember { mutableStateOf<String?>(null) }
     var ageError by remember { mutableStateOf<String?>(null) }
+    var nicknameError by remember { mutableStateOf<String?>(null) }
+    var selectedPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? -> selectedPhotoUri = uri }
     
     // Forgot Password State
     var showForgotPasswordDialog by remember { mutableStateOf(false) }
@@ -69,6 +86,7 @@ fun LoginScreen(
     val errorMessage = if (isRegistering) registerUiState.errorMessage else loginUiState.errorMessage
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     var showBiometricDialog by remember { mutableStateOf(false) }
 
     // Show errors in Snackbar
@@ -98,6 +116,9 @@ fun LoginScreen(
     // Reset password error when switching modes
     LaunchedEffect(isRegistering) {
         passwordError = null
+        nicknameError = null
+        selectedPhotoUri = null
+        acceptedTerms = false
     }
 
     // Handle successful registration
@@ -117,13 +138,8 @@ fun LoginScreen(
         return android.util.Patterns.EMAIL_ADDRESS.matcher(mail).matches()
     }
 
-    // Password validation function
-    fun validatePassword(pass: String): String? {
-        if (pass.length < 8) return context.getString(com.eventos.banana.R.string.auth_password_error_short)
-        if (!pass.any { it.isUpperCase() }) return context.getString(com.eventos.banana.R.string.auth_password_error_upper)
-        if (!pass.any { it.isDigit() }) return context.getString(com.eventos.banana.R.string.auth_password_error_digit)
-        return null
-    }
+    fun validatePassword(pass: String): String? =
+        com.eventos.banana.util.AppConstants.validatePassword(pass)
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) }
@@ -283,14 +299,16 @@ fun LoginScreen(
                                                     showForgotPasswordDialog = false
                                                     if (success) {
                                                         snackbarHostState.currentSnackbarData?.dismiss()
-                                                        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                                                        scope.launch {
                                                              snackbarHostState.showSnackbar(context.getString(com.eventos.banana.R.string.auth_recover_success))
                                                         }
                                                     } else {
-                                                        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                                                        scope.launch {
                                                             snackbarHostState.showSnackbar("❌ Error: $error")
-                                                        }
-                                                    }
+                        }
+                    }
+
+                // 🎂 FECHA DE NACIMIENTO
                                                 }
                                             }
                                         },
@@ -311,13 +329,62 @@ fun LoginScreen(
                 if (isRegistering) {
                     TextField(
                         value = nickname,
-                        onValueChange = { nickname = it },
+                        onValueChange = { 
+                            nickname = it
+                            nicknameError = when {
+                                it.isBlank() -> null
+                                it.length < 3 -> "Mínimo 3 caracteres"
+                                TextSafetyUtils.containsToxicContent(it) -> "Nombre contiene palabras no permitidas"
+                                else -> null
+                            }
+                        },
                         label = { Text(stringResource(com.eventos.banana.R.string.auth_nickname_label)) },
+                        isError = nicknameError != null,
+                        supportingText = {
+                            if (nicknameError != null) Text(nicknameError!!, color = MaterialTheme.colorScheme.error)
+                        },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     
-                // 🎂 FECHA DE NACIMIENTO
+                    // 📸 FOTO DE PERFIL (Obligatoria)
+                    Text(
+                        "Foto de perfil *",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(100.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable { photoPickerLauncher.launch("image/*") },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (selectedPhotoUri != null) {
+                            AsyncImage(
+                                model = selectedPhotoUri,
+                                contentDescription = "Foto de perfil",
+                                modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(
+                                    Icons.Default.Add,
+                                    null,
+                                    modifier = Modifier.size(32.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    "Foto",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                     val dateText = if (birthDate != null) {
                         // Fix: Material3 DatePicker returns UTC millis — format in UTC to avoid -1 day bug
                         val instant = java.time.Instant.ofEpochMilli(birthDate!!)
@@ -487,6 +554,59 @@ fun LoginScreen(
                     )
                 }
 
+                // ✅ ACEPTACIÓN DE TÉRMINOS (solo en registro)
+                if (isRegistering) {
+                    val privacyUrl = "https://eventos.banana.app/privacy.html"
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = acceptedTerms,
+                            onCheckedChange = { acceptedTerms = it }
+                        )
+                        Text(
+                            text = buildString {
+                                append(stringResource(com.eventos.banana.R.string.auth_accept_terms))
+                                append(" ")
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = stringResource(com.eventos.banana.R.string.auth_terms_link),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clickable {
+                                val intent = android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse(privacyUrl)
+                                )
+                                context.startActivity(intent)
+                            }
+                        )
+                        Text(
+                            text = " ${stringResource(com.eventos.banana.R.string.auth_and)} ",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = stringResource(com.eventos.banana.R.string.auth_terms_of_service),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clickable {
+                                val intent = android.content.Intent(
+                                    android.content.Intent.ACTION_VIEW,
+                                    android.net.Uri.parse(privacyUrl)
+                                )
+                                context.startActivity(intent)
+                            }
+                        )
+                    }
+                }
+
                 com.eventos.banana.ui.components.BananaButton(
                     onClick = { 
                         if (validateEmail(email)) {
@@ -507,7 +627,8 @@ fun LoginScreen(
                                 onRegister(
                                     email, password, nickname, birthDate!!,
                                     commune, selectedRegion, selectedCountry,
-                                    selectedLat, selectedLng, invitationCode.ifBlank { null }
+                                    selectedLat, selectedLng, invitationCode.ifBlank { null },
+                                    selectedPhotoUri
                                 )
                             } else {
                                 onLogin(email, password)
@@ -516,8 +637,8 @@ fun LoginScreen(
                     },
                     text = if (isRegistering) stringResource(com.eventos.banana.R.string.auth_register_button) else stringResource(com.eventos.banana.R.string.auth_login_button),
                     enabled = !isLoading && email.isNotBlank() && password.isNotBlank() && 
-                              emailError == null && passwordError == null && ageError == null &&
-                              (!isRegistering || (nickname.isNotBlank() && birthDate != null && commune.isNotBlank())),
+                              emailError == null && passwordError == null && ageError == null && nicknameError == null &&
+                              (!isRegistering || (nickname.isNotBlank() && birthDate != null && commune.isNotBlank() && acceptedTerms && selectedPhotoUri != null)),
                     isLoading = isLoading,
                     modifier = Modifier.fillMaxWidth()
                 )

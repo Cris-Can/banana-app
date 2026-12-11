@@ -2,7 +2,7 @@ package com.eventos.banana.util
 
 import android.app.Activity
 import android.content.Context
-import android.util.Log
+import com.eventos.banana.BuildConfig
 import com.google.android.gms.ads.AdError
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.FullScreenContentCallback
@@ -10,11 +10,11 @@ import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
 import com.google.android.gms.ads.rewarded.RewardedAd
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
+import com.eventos.banana.core.logging.AppLogger
 
 object AdMobHelper {
     private const val TAG = "AdMobHelper"
-    // Ad Unit ID is injected via BuildConfig (dev=test / prod=real)
-    private val AD_UNIT_ID = com.eventos.banana.BuildConfig.ADMOB_REWARDED_ID
+    private val AD_UNIT_ID = BuildConfig.ADMOB_REWARDED_ID
 
     private var rewardedAd: RewardedAd? = null
     private var isAdLoading = false
@@ -23,17 +23,8 @@ object AdMobHelper {
     private var pendingOnDismiss: (() -> Unit)? = null
 
     fun initialize(context: Context) {
-        MobileAds.initialize(context) { initializationStatus ->
-            Log.d(TAG, "AdMob initialized: $initializationStatus")
-            if (pendingActivity != null) {
-                val act = pendingActivity!!
-                val reward = pendingOnReward!!
-                val dismiss = pendingOnDismiss!!
-                pendingActivity = null
-                pendingOnReward = null
-                pendingOnDismiss = null
-                showInternal(act, reward, dismiss)
-            }
+        MobileAds.initialize(context) {
+            AppLogger.d("AdMob initialized")
             loadRewardedAd(context)
         }
     }
@@ -49,7 +40,7 @@ object AdMobHelper {
             adRequest,
             object : RewardedAdLoadCallback() {
                 override fun onAdFailedToLoad(adError: LoadAdError) {
-                    Log.d(TAG, "onAdFailedToLoad: ${adError.message}")
+                    AppLogger.d("onAdFailedToLoad: %s", adError.message)
                     rewardedAd = null
                     isAdLoading = false
                     if (pendingActivity != null) {
@@ -61,7 +52,7 @@ object AdMobHelper {
                 }
 
                 override fun onAdLoaded(ad: RewardedAd) {
-                    Log.d(TAG, "Ad was loaded.")
+                    AppLogger.d("Ad was loaded.")
                     rewardedAd = ad
                     isAdLoading = false
 
@@ -104,34 +95,32 @@ object AdMobHelper {
     ) {
         rewardedAd?.fullScreenContentCallback = object : FullScreenContentCallback() {
             override fun onAdClicked() {
-                Log.d(TAG, "Ad was clicked.")
+                AppLogger.d("Ad was clicked.")
             }
 
             override fun onAdDismissedFullScreenContent() {
-                Log.d(TAG, "Ad dismissed fullscreen content.")
+                AppLogger.d("Ad dismissed fullscreen content.")
                 rewardedAd = null
                 onAdDismissed()
                 loadRewardedAd(activity)
             }
 
             override fun onAdFailedToShowFullScreenContent(adError: AdError) {
-                Log.e(TAG, "Ad failed to show fullscreen content.")
+                AppLogger.e("Ad failed to show fullscreen content.")
                 rewardedAd = null
                 onAdDismissed()
             }
 
             override fun onAdImpression() {
-                Log.d(TAG, "Ad recorded an impression.")
+                AppLogger.d("Ad recorded an impression.")
             }
 
             override fun onAdShowedFullScreenContent() {
-                Log.d(TAG, "Ad showed fullscreen content.")
+                AppLogger.d("Ad showed fullscreen content.")
             }
         }
         rewardedAd?.show(activity) { rewardItem ->
-            val rewardAmount = rewardItem.amount
-            val rewardType = rewardItem.type
-            Log.d(TAG, "User earned the reward: $rewardAmount $rewardType")
+            AppLogger.d("User earned the reward: %s %s", rewardItem.amount, rewardItem.type)
             onUserEarnedReward()
         }
     }

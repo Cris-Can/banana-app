@@ -24,6 +24,10 @@ class ConversationsViewModel @Inject constructor(
     private val _profiles = MutableStateFlow<Map<String, Pair<String, String?>>>(emptyMap())
     val profiles: StateFlow<Map<String, Pair<String, String?>>> = _profiles.asStateFlow()
 
+    data class UserRatingInfo(val badge: String, val averageRating: Double, val ratingCount: Int)
+    private val _userRatings = MutableStateFlow<Map<String, UserRatingInfo>>(emptyMap())
+    val userRatings: StateFlow<Map<String, UserRatingInfo>> = _userRatings.asStateFlow()
+
     fun observeConversations(userId: String): StateFlow<List<Conversation>> {
         return messageRepository.observeConversations(userId)
             .onEach { conversations ->
@@ -49,7 +53,15 @@ class ConversationsViewModel @Inject constructor(
                 val newProfiles = loadedUsers.associate { user ->
                     user.uid to Pair(user.nickname, user.profilePictureUrl)
                 }
+                val newRatings = loadedUsers.associate { user ->
+                    user.uid to UserRatingInfo(
+                        badge = user.getRatingBadge(),
+                        averageRating = user.averageRating,
+                        ratingCount = user.ratingCount
+                    )
+                }
                 _profiles.value = existing + newProfiles
+                _userRatings.value = _userRatings.value + newRatings
             }
         }
     }

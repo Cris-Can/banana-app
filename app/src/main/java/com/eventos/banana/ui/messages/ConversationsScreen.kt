@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.eventos.banana.domain.model.Conversation
+import com.eventos.banana.ui.components.RatingBadgeChip
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -26,6 +27,7 @@ fun ConversationsScreen(
     conversations: List<Conversation>,
     currentUserId: String,
     userProfiles: Map<String, Pair<String, String?>>,
+    userRatings: Map<String, ConversationsViewModel.UserRatingInfo> = emptyMap(),
     onConversationClick: (String) -> Unit,
     onDeleteConversation: (String) -> Unit,
     onBack: () -> Unit
@@ -73,6 +75,7 @@ fun ConversationsScreen(
                         currentUserId = currentUserId,
                         displayNickname = displayNickname,
                         displayPhotoUrl = displayPhotoUrl,
+                        userRating = userRatings[otherUserId],
                         onClick = { onConversationClick(conversation.id) },
                         onDelete = { onDeleteConversation(conversation.id) }
                     )
@@ -100,6 +103,7 @@ private fun ConversationItem(
     currentUserId: String,
     displayNickname: String,
     displayPhotoUrl: String?,
+    userRating: ConversationsViewModel.UserRatingInfo?,
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -143,6 +147,15 @@ private fun ConversationItem(
                     fontWeight = if (isUnread) FontWeight.Bold else FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+
+                if (userRating != null && userRating.ratingCount > 0) {
+                    RatingBadgeChip(
+                        badge = userRating.badge,
+                        averageRating = userRating.averageRating,
+                        ratingCount = userRating.ratingCount,
+                        compact = true
+                    )
+                }
                 
                 // TIMESTAMP
                 if (conversation.lastMessageTimestamp > 0) {

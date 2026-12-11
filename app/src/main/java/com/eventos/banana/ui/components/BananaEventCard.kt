@@ -5,26 +5,31 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.res.stringResource
-import com.eventos.banana.ui.util.*
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.eventos.banana.R
 import com.eventos.banana.domain.model.Event
 import com.eventos.banana.domain.model.EventStatus
+import com.eventos.banana.domain.model.ExactLocation
+import com.eventos.banana.util.LocationHelper
+import com.eventos.banana.ui.util.localizedName
+import java.time.Instant
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -37,7 +42,7 @@ fun BananaEventCard(
     creatorRatingCount: Int,
     isCreatorIdentityVerified: Boolean = false,
     onClick: () -> Unit,
-    userLocation: com.eventos.banana.domain.model.ExactLocation? = null,
+    userLocation: ExactLocation? = null,
     modifier: Modifier = Modifier,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope
@@ -45,7 +50,7 @@ fun BananaEventCard(
     // Calculate Distance
     val distanceKmString = remember(event.latitude, event.longitude, userLocation) {
         if (event.latitude != null && event.longitude != null && userLocation != null) {
-            val distMeters = com.eventos.banana.util.LocationHelper.calculateDistance(
+            val distMeters = LocationHelper.calculateDistance(
                 userLocation.latitude, userLocation.longitude,
                 event.latitude, event.longitude
             )
@@ -151,7 +156,7 @@ fun BananaEventCard(
                         contentColor = MaterialTheme.colorScheme.onErrorContainer
                     ) {
                         Text(
-                            text = if (event.status == EventStatus.FULL) stringResource(com.eventos.banana.R.string.event_status_full) else stringResource(com.eventos.banana.R.string.event_status_finished),
+                            text = if (event.status == EventStatus.FULL) stringResource(R.string.event_status_full) else stringResource(R.string.event_status_finished),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -178,8 +183,8 @@ fun BananaEventCard(
 
                 // Date & Time (High Visibility)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val dateFormat = java.text.SimpleDateFormat("EEE d MMM • HH:mm", Locale("es", "ES"))
-                    val dateStr = dateFormat.format(java.util.Date(event.startAt))
+                    val dateFormat = DateTimeFormatter.ofPattern("EEE d MMM • HH:mm", Locale("es", "ES"))
+                    val dateStr = dateFormat.format(Instant.ofEpochMilli(event.startAt).atZone(ZoneId.systemDefault()).toLocalDateTime())
                         .uppercase()
 
                     Text(
@@ -234,7 +239,7 @@ fun BananaEventCard(
                 // Footer: Creator
                 Row(verticalAlignment = Alignment.CenterVertically) {
                      Text(
-                        text = stringResource(com.eventos.banana.R.string.event_card_by),
+                        text = stringResource(R.string.event_card_by),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                     )
@@ -249,7 +254,7 @@ fun BananaEventCard(
                         Spacer(Modifier.width(4.dp))
                         Icon(
                             imageVector = Icons.Default.CheckCircle,
-                            contentDescription = "Identidad verificada",
+                            contentDescription = stringResource(R.string.profile_identity_verified),
                             tint = Color(0xFF2E7D32),
                             modifier = Modifier.size(12.dp)
                         )

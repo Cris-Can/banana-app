@@ -1,7 +1,6 @@
 package com.eventos.banana.ui.maps
 
 import android.location.Address
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,7 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.maps.model.CameraPosition
@@ -26,8 +25,9 @@ import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
+import com.eventos.banana.core.logging.AppLogger
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -37,7 +37,7 @@ fun MapLocationPickerScreen(
     onLocationSelected: (latitude: Double, longitude: Double, address: String, commune: String, region: String, country: String) -> Unit,
     onBack: () -> Unit
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     var selectedPosition by remember(initialLatitude, initialLongitude) { 
         mutableStateOf(LatLng(initialLatitude ?: -33.4489, initialLongitude ?: -70.6693)) 
     }
@@ -56,8 +56,7 @@ fun MapLocationPickerScreen(
     LaunchedEffect(selectedPosition) {
         try {
             val addresses = withContext(Dispatchers.IO) {
-                val geocoder = android.location.Geocoder(context, java.util.Locale.getDefault())
-                @Suppress("DEPRECATION")
+                val geocoder = android.location.Geocoder(context)
                 geocoder.getFromLocation(selectedPosition.latitude, selectedPosition.longitude, 1)
             }
             if (!addresses.isNullOrEmpty()) {
@@ -67,7 +66,8 @@ fun MapLocationPickerScreen(
                 country = addresses[0].countryName ?: ""
             }
         } catch (e: Exception) {
-            // Ignore geocoding errors
+            if (e is CancellationException) throw e
+            AppLogger.w(e, "Geocoding error for position: ${selectedPosition.latitude}, ${selectedPosition.longitude}")
         }
     }
 
@@ -81,8 +81,7 @@ fun MapLocationPickerScreen(
         isSearching = true
         showDropdown = true
         try {
-            val geocoder = android.location.Geocoder(context, java.util.Locale("es", "CL"))
-            @Suppress("DEPRECATION")
+            val geocoder = android.location.Geocoder(context)
             val results = withContext(Dispatchers.IO) {
                 geocoder.getFromLocationName(searchQuery, 10)
             }
@@ -157,8 +156,8 @@ fun MapLocationPickerScreen(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     modifier = Modifier.fillMaxWidth().shadow(4.dp, RoundedCornerShape(8.dp)),
-                    placeholder = { Text("Buscar lugar...") },
-                    leadingIcon = { Icon(Icons.Default.Search, "Buscar") },
+                    placeholder = { Text(stringResource(com.eventos.banana.R.string.map_search_placeholder)) },
+                    leadingIcon = { Icon(Icons.Default.Search, stringResource(com.eventos.banana.R.string.map_search_desc)) },
                     trailingIcon = {
                         if (searchQuery.isNotEmpty()) {
                             IconButton(onClick = {
@@ -166,7 +165,7 @@ fun MapLocationPickerScreen(
                                 searchResults = emptyList()
                                 showDropdown = false
                             }) {
-                                Icon(Icons.Default.Clear, "Limpiar")
+                                Icon(Icons.Default.Clear, stringResource(com.eventos.banana.R.string.map_clear_desc))
                             }
                         }
                     },
@@ -212,7 +211,7 @@ fun MapLocationPickerScreen(
                                     )
                                     Spacer(Modifier.width(12.dp))
                                     Text(
-                                        text = address.getAddressLine(0) ?: "Ubicación",
+                                        text = address.getAddressLine(0) ?: stringResource(com.eventos.banana.R.string.create_event_location_title),
                                         style = MaterialTheme.typography.bodySmall,
                                         maxLines = 2
                                     )

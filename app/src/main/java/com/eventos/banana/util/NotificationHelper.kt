@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.eventos.banana.R
+import com.eventos.banana.core.logging.AppLogger
 
 /**
  * Centralized notification helper.
@@ -74,13 +75,12 @@ object NotificationHelper {
             .setSmallIcon(icon)
             .setContentTitle(title)
             .setContentText(body)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(autoCancel)
 
         try {
             NotificationManagerCompat.from(context).notify(notificationId, builder.build())
         } catch (e: SecurityException) {
-            android.util.Log.w("NotificationHelper", "Permission denied for notification", e)
+            AppLogger.w(e, "Permission denied for notification")
         }
     }
 }

@@ -8,6 +8,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,12 +28,15 @@ import com.eventos.banana.domain.model.EventDetailUiState
 fun EventDetailParticipantsCard(
     event: Event,
     eventState: EventDetailUiState,
-    isCreator: Boolean,
+    isOrganizer: Boolean,
     isApproved: Boolean,
     onUserClick: (String) -> Unit,
+    onRemoveParticipant: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    var showRemoveDialog by remember { mutableStateOf(false) }
+    var participantToRemove by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     if (event.approvedParticipants.isNotEmpty()) {
         var showParticipantsDialog by remember { mutableStateOf(false) }
@@ -40,7 +45,7 @@ fun EventDetailParticipantsCard(
             modifier = modifier
                 .fillMaxWidth()
                 .clickable { 
-                    if (isCreator || isApproved || event.isPublic) {
+                    if (isOrganizer || isApproved || event.isPublic) {
                         showParticipantsDialog = true 
                     } else {
                         Toast.makeText(context, "Debes unirte para ver a los participantes", Toast.LENGTH_SHORT).show()
@@ -56,7 +61,7 @@ fun EventDetailParticipantsCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "👥 Participantes",
+                    "\uD83D\uDC65 Participantes",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -69,7 +74,6 @@ fun EventDetailParticipantsCard(
             }
         }
         
-        // Dialog estilo Instagram
         if (showParticipantsDialog) {
             AlertDialog(
                 onDismissRequest = { showParticipantsDialog = false },
@@ -81,11 +85,11 @@ fun EventDetailParticipantsCard(
                         modifier = Modifier.verticalScroll(rememberScrollState())
                     ) {
                         event.approvedParticipants.forEach { userId ->
-                            // Nickname lookup inside Dialog
                             val participantProfile = (eventState as? EventDetailUiState.Success)
                                 ?.userProfiles?.get(userId)
                             val nickname = participantProfile?.nickname ?: "Usuario"
                             val isGold = participantProfile?.isGold == true
+                            val canRemove = isOrganizer && userId != event.creatorId
 
                             Row(
                                 modifier = Modifier
@@ -126,11 +130,27 @@ fun EventDetailParticipantsCard(
                                 Text(
                                     nickname,
                                     style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.weight(1f)
                                 )
                                 if (isGold) {
                                     Spacer(Modifier.width(4.dp))
-                                    Text("👑", style = MaterialTheme.typography.bodyLarge)
+                                    Text("\uD83D\uDC51", style = MaterialTheme.typography.bodyLarge)
+                                }
+                                if (canRemove) {
+                                    IconButton(
+                                        onClick = {
+                                            participantToRemove = Pair(userId, nickname)
+                                            showRemoveDialog = true
+                                        }
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Close,
+                                            contentDescription = "Eliminar",
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
                                 }
                             }
                             if (userId != event.approvedParticipants.last()) {
@@ -146,5 +166,37 @@ fun EventDetailParticipantsCard(
                 }
             )
         }
+    }
+
+    if (showRemoveDialog && participantToRemove != null) {
+        AlertDialog(
+            onDismissRequest = {
+                showRemoveDialog = false
+                participantToRemove = null
+            },
+            title = { Text("Eliminar participante") },
+            text = { Text("\u00BFEliminar a @${participantToRemove!!.second} del evento?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onRemoveParticipant(participantToRemove!!.first)
+                        showRemoveDialog = false
+                        participantToRemove = null
+                    }
+                ) {
+                    Text("Eliminar", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showRemoveDialog = false
+                        participantToRemove = null
+                    }
+                ) {
+                    Text("Cancelar")
+                }
+            }
+        )
     }
 }

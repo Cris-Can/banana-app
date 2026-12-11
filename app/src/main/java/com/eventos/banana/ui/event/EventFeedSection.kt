@@ -12,12 +12,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.ClickableText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.MoreVert // Explicit import
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.*
@@ -27,30 +29,46 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.launch
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import coil.request.ImageRequest
 import com.eventos.banana.domain.model.FeedPost
+import com.eventos.banana.domain.model.UserProfile
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.eventos.banana.ui.home.FeedViewModel
 import com.eventos.banana.ui.home.FeedUiState
+import kotlinx.coroutines.Job
 
 @Composable
 fun EventFeedSection(
     eventId: String,
-    currentUserId: String, // Restored parameter
+    currentUserId: String,
     onUserClick: (String) -> Unit,
     viewModel: FeedViewModel = hiltViewModel<FeedViewModel, FeedViewModel.Factory>(
         creationCallback = { factory -> factory.create(eventId) }
     )
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    var postContent by remember { mutableStateOf("") }
+    var postContent by remember { mutableStateOf(TextFieldValue("")) }
     var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
+
+    var mentionQuery by remember { mutableStateOf("") }
+    var mentionResults by remember { mutableStateOf<List<UserProfile>>(emptyList()) }
+    var showMentionMenu by remember { mutableStateOf(false) }
+    val nicknameToUserId = remember { mutableMapOf<String, String>() }
+    var mentionSearchJob by remember { mutableStateOf<Job?>(null) }
 
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -61,17 +79,39 @@ fun EventFeedSection(
         selectedImageUri = uri
     }
 
+    fun detectMention(text: String): String? {
+        val cursor = text.length
+        val before = text.substring(0, cursor.coerceAtMost(text.length))
+        val lastAtIndex = before.lastIndexOf('@')
+        if (lastAtIndex < 0) return null
+        val prefix = before.substring(0, lastAtIndex)
+        if (prefix.isNotEmpty() && prefix.last().isLetterOrDigit()) return null
+        val afterAt = before.substring(lastAtIndex + 1)
+        val match = afterAt.takeWhile { it.isLetterOrDigit() || it == '_' || it == '.' }
+        return if (match.isNotEmpty()) match else null
+    }
+
+    fun extractMentionedUserIds(content: String): List<String> {
+        val ids = mutableListOf<String>()
+        val regex = Regex("@(\\S+)")
+        regex.findAll(content).forEach { match ->
+            val nickname = match.groupValues[1]
+            nicknameToUserId[nickname]?.let { uid ->
+                if (!ids.contains(uid)) ids.add(uid)
+            }
+        }
+        return ids
+    }
+
     Column(
         modifier = Modifier.fillMaxSize()
     ) {
-        // LISTA DE POSTS - usando Box para forzar visibilidad
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
         ) {
             if (uiState.posts.isEmpty()) {
-                // Placeholder cuando no hay posts
                 Text(
                     stringResource(com.eventos.banana.R.string.feed_no_posts),
                     modifier = Modifier
@@ -98,6 +138,15 @@ fun EventFeedSection(
                             post = post,
                             currentUserId = currentUserId,
                             onUserClick = { onUserClick(post.userId) },
+                            onMentionClick = { nickname ->
+                                scope.launch {
+                                    val users = viewModel.searchUsers(nickname)
+                                    val user = users.firstOrNull { it.nickname == nickname }
+                                    if (user != null) {
+                                        onUserClick(user.uid)
+                                    }
+                                }
+                            },
                             onReply = onReply,
                             onBlock = onBlock,
                             onReport = onReport
@@ -120,7 +169,6 @@ fun EventFeedSection(
             LinearProgressIndicator(Modifier.fillMaxWidth())
         }
 
-        // REPLY BANNER
         uiState.replyingTo?.let { replyingPost ->
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -149,59 +197,124 @@ fun EventFeedSection(
             }
         }
 
-        // INPUT AREA
         HorizontalDivider()
-        Row(
-            modifier = Modifier
-                .navigationBarsPadding() // Fix system navbar overlap
-                .padding(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = { launcher.launch("image/*") }) {
-                Icon(Icons.Default.Add, contentDescription = stringResource(com.eventos.banana.R.string.feed_add_photo))
+
+        Box {
+            Row(
+                modifier = Modifier
+                    .navigationBarsPadding()
+                    .padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { launcher.launch("image/*") }) {
+                    Icon(Icons.Default.Add, contentDescription = stringResource(com.eventos.banana.R.string.feed_add_photo))
+                }
+
+                OutlinedTextField(
+                    value = postContent,
+                    onValueChange = { newValue ->
+                        postContent = newValue
+                        val query = detectMention(newValue.text)
+                        if (query != null) {
+                            mentionQuery = query
+                            showMentionMenu = true
+                            mentionSearchJob?.cancel()
+                            mentionSearchJob = scope.launch {
+                                val results = viewModel.searchUsers(query)
+                                mentionResults = results.filter { it.uid != currentUserId }
+                            }
+                        } else {
+                            showMentionMenu = false
+                            mentionResults = emptyList()
+                        }
+                    },
+                    placeholder = { Text(stringResource(com.eventos.banana.R.string.feed_write_something)) },
+                    modifier = Modifier.weight(1f),
+                    maxLines = 3
+                )
+
+                FilledIconButton(
+                    onClick = {
+                        scope.launch {
+                            val bytes = selectedImageUri?.let { uri ->
+                                com.eventos.banana.util.ImageCompressor.compressFromUri(
+                                    context,
+                                    uri,
+                                    maxWidth = 1024,
+                                    maxHeight = 1024,
+                                    quality = 80
+                                ) ?: context.contentResolver.openInputStream(uri)?.use { stream ->
+                                    stream.readBytes()
+                                }
+                            }
+                            val mentionedIds = extractMentionedUserIds(postContent.text)
+                            viewModel.createPost(currentUserId, postContent.text, bytes, mentionedIds)
+                            postContent = TextFieldValue("")
+                            selectedImageUri = null
+                            showMentionMenu = false
+                            mentionResults = emptyList()
+                            nicknameToUserId.clear()
+                        }
+                    },
+                    modifier = Modifier.padding(start = 4.dp),
+                    enabled = (postContent.text.isNotBlank() || selectedImageUri != null) && !uiState.isUploading,
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primary
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Send,
+                        contentDescription = stringResource(com.eventos.banana.R.string.common_send)
+                    )
+                }
             }
 
-            OutlinedTextField(
-                value = postContent,
-                onValueChange = { postContent = it },
-                placeholder = { Text(stringResource(com.eventos.banana.R.string.feed_write_something)) },
-                modifier = Modifier.weight(1f),
-                maxLines = 3
-            )
-
-            FilledIconButton(
-                onClick = {
-                    scope.launch {
-                        val bytes = selectedImageUri?.let { uri ->
-                            com.eventos.banana.util.ImageCompressor.compressFromUri(
-                                context,
-                                uri,
-                                maxWidth = 1024,
-                                maxHeight = 1024,
-                                quality = 80
-                            ) ?: context.contentResolver.openInputStream(uri)?.use { stream ->
-                                stream.readBytes()
+            if (showMentionMenu && mentionResults.isNotEmpty()) {
+                DropdownMenu(
+                    expanded = true,
+                    onDismissRequest = { showMentionMenu = false }
+                ) {
+                    mentionResults.forEach { user ->
+                        DropdownMenuItem(
+                            text = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (user.profilePictureUrl != null) {
+                                        AsyncImage(
+                                            model = ImageRequest.Builder(LocalContext.current)
+                                                .data(user.profilePictureUrl)
+                                                .crossfade(true)
+                                                .size(48)
+                                                .build(),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(32.dp).clip(CircleShape),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    } else {
+                                        Icon(Icons.Default.Person, null, modifier = Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("@${user.nickname}")
+                                }
+                            },
+                            onClick = {
+                                val text = postContent.text
+                                val cursor = text.length
+                                val lastAtIndex = text.substring(0, cursor).lastIndexOf('@')
+                                if (lastAtIndex >= 0) {
+                                    val before = text.substring(0, lastAtIndex)
+                                    val after = text.substring(cursor)
+                                    postContent = TextFieldValue("$before@${user.nickname} $after")
+                                }
+                                nicknameToUserId[user.nickname] = user.uid
+                                showMentionMenu = false
+                                mentionResults = emptyList()
                             }
-                        }
-                        viewModel.createPost(currentUserId, postContent, bytes)
-                        postContent = ""
-                        selectedImageUri = null
+                        )
                     }
-                },
-                modifier = Modifier.padding(start = 4.dp),
-                enabled = (postContent.isNotBlank() || selectedImageUri != null) && !uiState.isUploading,
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primary
-                )
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Send, 
-                    contentDescription = stringResource(com.eventos.banana.R.string.common_send)
-                )
+                }
             }
         }
 
-        // PREVIEW IMAGEN SELECCIONADA (E5 Fix)
         selectedImageUri?.let { uri ->
             Box(
                 modifier = Modifier
@@ -239,6 +352,7 @@ fun PostItem(
     post: FeedPost,
     currentUserId: String,
     onUserClick: () -> Unit,
+    onMentionClick: (String) -> Unit,
     onReply: () -> Unit,
     onBlock: () -> Unit,
     onReport: (String) -> Unit
@@ -283,14 +397,12 @@ fun PostItem(
 
                 Spacer(Modifier.weight(1f))
 
-                // 🛡️ Post Options (Round 49)
                 if (post.userId != currentUserId) {
                     var showMenu by remember { mutableStateOf(false) }
                     var showReportDialog by remember { mutableStateOf(false) }
 
                     Box {
                         IconButton(onClick = { showMenu = true }, modifier = Modifier.size(24.dp)) {
-                            // Use imported MoreVert or fully qualified
                             Icon(Icons.Filled.MoreVert, stringResource(com.eventos.banana.R.string.public_profile_options), tint = Color.Gray)
                         }
 
@@ -325,7 +437,6 @@ fun PostItem(
                 }
             }
 
-            // QUOTED CONTENT (Reply)
             if (post.replyToNickname != null) {
                 Surface(
                     modifier = Modifier
@@ -353,7 +464,32 @@ fun PostItem(
             }
 
             if (post.content.isNotBlank()) {
-                Text(post.content, style = MaterialTheme.typography.bodyMedium)
+                val annotated = buildAnnotatedString {
+                    val regex = Regex("@(\\S+)")
+                    var lastIndex = 0
+                    regex.findAll(post.content).forEach { match ->
+                        append(post.content.substring(lastIndex, match.range.first))
+                        val mention = match.value
+                        pushStringAnnotation("mention", mention.removePrefix("@"))
+                        withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)) {
+                            append(mention)
+                        }
+                        pop()
+                        lastIndex = match.range.last + 1
+                    }
+                    if (lastIndex < post.content.length) {
+                        append(post.content.substring(lastIndex))
+                    }
+                }
+                ClickableText(
+                    text = annotated,
+                    style = MaterialTheme.typography.bodyMedium,
+                    onClick = { offset ->
+                        annotated.getStringAnnotations("mention", offset, offset).firstOrNull()?.let {
+                            onMentionClick(it.item)
+                        }
+                    }
+                )
                 Spacer(Modifier.height(8.dp))
             }
 
@@ -374,7 +510,6 @@ fun PostItem(
                         .clickable { showFullscreenImage = true }
                 )
 
-                // Dialog con imagen fullscreen
                 if (showFullscreenImage) {
                     Dialog(onDismissRequest = { showFullscreenImage = false }) {
                         Box(
@@ -396,7 +531,7 @@ fun PostItem(
                     }
                 }
             }
-            
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -409,9 +544,9 @@ fun PostItem(
                 ) {
                     Text("Responder", style = MaterialTheme.typography.labelLarge)
                 }
-                
+
                 Text(
-                    text = post.timestampAsDate?.let { java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.getDefault()).format(it) } ?: "",
+                    text = post.timestampAsDate?.let { DateTimeFormatter.ofPattern("dd/MM HH:mm", Locale.getDefault()).format(Instant.ofEpochMilli(it.time).atZone(ZoneId.systemDefault()).toLocalDateTime()) } ?: "",
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.Gray
                 )

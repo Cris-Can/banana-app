@@ -1,5 +1,6 @@
 package com.eventos.banana.domain.usecase.profile
 
+import com.eventos.banana.core.logging.AppLogger
 import com.eventos.banana.data.repository.UserRepository
 import com.eventos.banana.domain.model.UserProfile
 import com.google.firebase.firestore.FirebaseFirestore
@@ -29,7 +30,7 @@ class CreateUserProfileUseCase @Inject constructor(
             
             Result.success(Unit)
         } catch (e: Exception) {
-            android.util.Log.e("CreateUserProfileUC", "Error creando perfil", e)
+            AppLogger.e(e, "CreateUserProfileUC: Error creando perfil")
             Result.failure(e)
         }
     }

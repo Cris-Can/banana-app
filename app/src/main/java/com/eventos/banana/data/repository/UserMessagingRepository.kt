@@ -5,8 +5,12 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.CancellationException
+import com.eventos.banana.core.logging.AppLogger
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class UserMessagingRepository @Inject constructor(
     private val firestore: FirebaseFirestore
 ) {
@@ -38,9 +42,9 @@ class UserMessagingRepository @Inject constructor(
             // 3. Compare and sync if different
             if (deviceToken != storedToken) {
                 saveFcmToken(userId, deviceToken)
-                android.util.Log.d("UserMessagingRepository", "🔔 FCM Token SYNCED (was stale). User: $userId")
+                AppLogger.d("UserMessagingRepository", "🔔 FCM Token SYNCED (was stale). User: $userId")
             } else {
-                android.util.Log.d("UserMessagingRepository", "🔔 FCM Token OK (matches). User: $userId")
+                AppLogger.d("UserMessagingRepository", "🔔 FCM Token OK (matches). User: $userId")
             }
         } catch (e: Exception) {
             // If cache miss, fallback to force save
@@ -48,15 +52,16 @@ class UserMessagingRepository @Inject constructor(
                 val deviceToken = FirebaseMessaging.getInstance()
                     .token.await()
                 saveFcmToken(userId, deviceToken)
-                android.util.Log.d("UserMessagingRepository", "🔔 FCM Token force-saved (cache miss). User: $userId")
+                AppLogger.d("UserMessagingRepository", " FCM Token force-saved (cache miss). User: $userId")
             } catch (e2: Exception) {
-                android.util.Log.e("UserMessagingRepository", "🔔 FCM Token sync FAILED: ${e2.message}")
+                if (e2 is CancellationException) throw e2
+                AppLogger.e("UserMessagingRepository", " FCM Token sync FAILED: ${e2.message}")
             }
         }
     }
 
     // =====================================================
-    // ⚙️ PREFERENCIAS Y NOTIFICACIONES LOCALES FCM
+    // � PREFERENCIAS Y NOTIFICACIONES LOCALES FCM
     // =====================================================
     suspend fun saveNotificationPreferences(
         userId: String,
@@ -78,7 +83,7 @@ class UserMessagingRepository @Inject constructor(
             .await()
     }
 
-    suspend fun updateNotifyEventsByCommune(uid: String, enabled: Boolean, region: String?, commune: String?) {
+    suspend fun updateNotifyEventsByCommune(uid: String, enabled: Boolean) {
         users.document(uid).update("notifyEventsByCommune", enabled).await()
     }
 
@@ -96,14 +101,15 @@ class UserMessagingRepository @Inject constructor(
                 val topicName = "events_${commune.replace(" ", "_")}"
                 if (profile.notifyEventsByCommune) {
                     messaging.subscribeToTopic(topicName).await()
-                    android.util.Log.d("UserMessagingRepository", "Subscribed to Topic: $topicName")
+                    AppLogger.d("UserMessagingRepository", "Subscribed to Topic: $topicName")
                 } else {
                     messaging.unsubscribeFromTopic(topicName).await()
-                    android.util.Log.d("UserMessagingRepository", "Unsubscribed from Topic: $topicName")
+                    AppLogger.d("UserMessagingRepository", "Unsubscribed from Topic: $topicName")
                 }
             }
         } catch (e: Exception) {
-            android.util.Log.e("UserMessagingRepository", "Error syncing topics: ${e.message}")
+            if (e is CancellationException) throw e
+            AppLogger.e("UserMessagingRepository", "Error syncing topics: ${e.message}")
         }
     }
 

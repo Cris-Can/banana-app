@@ -38,7 +38,7 @@ fun EventDetailCheckInCard(
     val geofenceManager = remember { EventGeofenceManager(context) }
 
     Column(modifier = modifier) {
-        // ========== ENCUENTROS & PUNTUACI√ìN ==========
+        // ========== ENCUENTROS & PUNTUACI”N ==========
         if (event.status == EventStatus.OPEN || event.status == EventStatus.CLOSED) {
             val canValidate = isCreator || isApproved
             if (canValidate) {
@@ -52,7 +52,7 @@ fun EventDetailCheckInCard(
                     Column(Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                "üì± Encuentros & Puntuaci√≥n",
+                                "Ò Encuentros & PuntuaciÛn",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -60,7 +60,7 @@ fun EventDetailCheckInCard(
                         }
                         Spacer(Modifier.height(8.dp))
                         if (hasAttended || isCreator) {
-                            // ‚úÖ COMPACT SUCCESS UI (Static - Visual Confirmation)
+                            //  COMPACT SUCCESS UI (Static - Visual Confirmation)
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -78,16 +78,16 @@ fun EventDetailCheckInCard(
                                     Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary)
                                     Spacer(Modifier.width(8.dp))
                                     Text(
-                                        "‚úÖ Check-in Realizado",
+                                        " Check-in Realizado",
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }
                         } else {
-                            // üîò ORIGINAL BUTTONS (GPS Check-In)
+                            //  ORIGINAL BUTTONS (GPS Check-In)
                             Text(
-                                "Para puntuar a otros asistentes, primero debes confirmar que estuviste ah√≠.",
+                                "Para puntuar a otros asistentes, primero debes confirmar que estuviste ahÌ.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
@@ -109,7 +109,7 @@ fun EventDetailCheckInCard(
                             if (currentDistance != null) {
                                 val isCloseEnough = currentDistance!! <= 100
                                 Text(
-                                    text = "üìç Distancia actual: $currentDistance m",
+                                    text = "Õ Distancia actual: $currentDistance m",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = if (isCloseEnough) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                                     fontWeight = FontWeight.Bold
@@ -122,23 +122,23 @@ fun EventDetailCheckInCard(
                                 onClick = {
                                     // Check Permissions
                                     if (!LocationHelper.hasLocationPermissions(context)) {
-                                        Toast.makeText(context, "‚ö†Ô∏è Permiso de ubicaci√≥n requerido", Toast.LENGTH_LONG).show()
+                                        Toast.makeText(context, "† Permiso de ubicaciÛn requerido", Toast.LENGTH_LONG).show()
                                         return@OutlinedButton
                                     }
                                     // Time Validation
                                     val now = System.currentTimeMillis()
                                     val oneHour = 3600000L
                                     if (event.startAt > 0 && now < (event.startAt - oneHour)) {
-                                        Toast.makeText(context, "üïí Muy temprano (espera al inicio)", Toast.LENGTH_LONG).show()
+                                        Toast.makeText(context, "R Muy temprano (espera al inicio)", Toast.LENGTH_LONG).show()
                                         return@OutlinedButton
                                     }
                                     if (event.endAt > 0 && now > (event.endAt + oneHour)) {
-                                        Toast.makeText(context, "üïí El evento ya finaliz√≥", Toast.LENGTH_LONG).show()
+                                        Toast.makeText(context, "R El evento ya finalizÛ", Toast.LENGTH_LONG).show()
                                         return@OutlinedButton
                                     }
                                     // GPS Enabled
                                     if (!LocationHelper.isLocationEnabled(context)) {
-                                        Toast.makeText(context, "‚ö†Ô∏è Enciende tu GPS", Toast.LENGTH_LONG).show()
+                                        Toast.makeText(context, "† Enciende tu GPS", Toast.LENGTH_LONG).show()
                                         return@OutlinedButton
                                     }
 
@@ -152,7 +152,7 @@ fun EventDetailCheckInCard(
                                             if (isAtEvent) {
                                                 onCheckInClick()
                                             } else {
-                                                Toast.makeText(context, "‚ùå Debes estar a 100m del evento", Toast.LENGTH_LONG).show()
+                                                Toast.makeText(context, "L Debes estar a 100m del evento", Toast.LENGTH_LONG).show()
                                             }
                                         } finally {
                                             isVerifyingLocation = false
@@ -187,13 +187,13 @@ fun EventDetailCheckInCard(
         val now = System.currentTimeMillis()
         val eventEnded = event.endAt < now || event.status == EventStatus.CLOSED
         val canRate = (isCreator || isApproved) && eventEnded
-        val ratingDeadline = event.ratingDeadline ?: (event.endAt + com.eventos.banana.util.AppConstants.RATING_DEADLINE_MS) // 5 d√≠as despu√©s
+        val ratingDeadline = event.ratingDeadline ?: (event.endAt + com.eventos.banana.util.AppConstants.RATING_DEADLINE_MS) // 5 dÌas despuÈs
         val withinRatingWindow = now <= ratingDeadline
 
         if (canRate && withinRatingWindow) {
             Spacer(Modifier.height(8.dp))
 
-            // üîí VALIDACI√ìN DE ASISTENCIA (Advertencia, no bloqueo)
+            //  VALIDACI”N DE ASISTENCIA (Advertencia, no bloqueo)
             if (!isCreator && !hasAttended) {
                 Card(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),

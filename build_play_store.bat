@@ -5,7 +5,7 @@ echo           🍌 GENERANDO AAB DE PRODUCCION PARA +PANORAMAS 🍌
 echo =======================================================================
 echo.
 echo Recuerda haber incrementado el versionCode y versionName en:
-echo - app/build.gradle.kts (versionCode actual: 24, versionName actual: 1.5.2)
+echo - app/build.gradle.kts (versionCode actual: 27, versionName actual: 1.6.1)
 echo.
 echo El proceso limpiara cache y compilara el bundle de produccion firmado.
 echo Presiona una tecla para comenzar el build...

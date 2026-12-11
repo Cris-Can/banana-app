@@ -1,6 +1,10 @@
 package com.eventos.banana.util
 
-import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.math.atan2
+import java.lang.Math
 
 /**
  * Utility class for Geohashing.
@@ -58,10 +62,26 @@ object GeohashUtils {
 
     fun getPrecisionForRadius(radiusKm: Int): Int {
         return when {
-            radiusKm >= 100 -> 2 // ~600km
-            radiusKm >= 30 -> 3  // ~150km
-            radiusKm >= 10 -> 4  // ~20km
-            else -> 4            // ~20km (Better more than enough and filter in client)
+            radiusKm >= 250 -> 1
+            radiusKm >= 100 -> 2
+            radiusKm >= 50 -> 3
+            radiusKm >= 20 -> 4
+            radiusKm >= 10 -> 5
+            else -> 6
         }
+    }
+
+    fun haversineKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val r = 6371.0
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLon = Math.toRadians(lon2 - lon1)
+        val a = sin(dLat / 2).pow(2) + cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(dLon / 2).pow(2)
+        return r * 2 * atan2(sqrt(a), sqrt(1 - a))
+    }
+
+    private fun Double.pow(exp: Int): Double {
+        var result = 1.0
+        repeat(exp) { result *= this }
+        return result
     }
 }

@@ -82,7 +82,6 @@ class RatingViewModelTest {
 
         // Then
         val state = viewModel.uiState.value
-        println("TEST DEBUG STATE: $state")
         assertFalse(state.isLoading)
         assertEquals(1, state.usersToRate.size)
         assertEquals("user_2", state.usersToRate[0].uid)

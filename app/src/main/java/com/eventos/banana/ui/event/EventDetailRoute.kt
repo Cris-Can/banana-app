@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import com.eventos.banana.core.logging.AppLogger
 import com.eventos.banana.domain.model.EventDetailUiState
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -42,9 +43,15 @@ fun EventDetailRoute(
     onResetActionState: () -> Unit = {},
     joinSubmissionState: com.eventos.banana.ui.event.JoinSubmissionState = com.eventos.banana.ui.event.JoinSubmissionState.Idle,
     onResetJoinSubmissionState: () -> Unit = {},
-    adUnlockState: com.eventos.banana.ui.event.EventDetailViewModel.UnlockState = com.eventos.banana.ui.event.EventDetailViewModel.UnlockState.Idle,
+    adUnlockState: UnlockState = UnlockState.Idle,
     onWatchAd: () -> Unit = {},
     onResetAdUnlockState: () -> Unit = {},
+    onEditEvent: () -> Unit = {},
+    onShareInBanana: (String) -> Unit = {},
+    searchUsers: suspend (String) -> kotlin.collections.List<com.eventos.banana.domain.model.UserProfile> = { emptyList() },
+    onInviteCollaborator: suspend (String) -> Unit = {},
+    onAcceptCollaborator: () -> Unit = {},
+    onUpdateDescription: suspend (String) -> Unit = {},
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope
 ) {
@@ -99,7 +106,7 @@ fun EventDetailRoute(
                         request
                     )
                     
-                    android.util.Log.d("EventDetailRoute", "Scheduled reminder for ${event.title} in ${delay/1000}s")
+                    AppLogger.d("EventDetailRoute: Scheduled reminder for ${event.title} in ${delay/1000}s")
                 }
             }
 
@@ -136,6 +143,12 @@ fun EventDetailRoute(
                 adUnlockState = adUnlockState,
                 onWatchAd = onWatchAd,
                 onResetAdUnlockState = onResetAdUnlockState,
+                onEditEvent = onEditEvent,
+                onShareInBanana = onShareInBanana,
+                searchUsers = searchUsers,
+                onInviteCollaborator = onInviteCollaborator,
+                onAcceptCollaborator = onAcceptCollaborator,
+                onUpdateDescription = onUpdateDescription,
                 sharedTransitionScope = sharedTransitionScope,
                 animatedVisibilityScope = animatedVisibilityScope
             )

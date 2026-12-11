@@ -19,6 +19,10 @@ enum class NotificationType {
     EVENT_CLOSED,        // 👈 A15.1
     EVENT_UPDATE,        // 🔔 New updates (Wall posts, edits)
     EVENT_WALL_POST,     // 💬 Respuestas en el muro
+    EVENT_MENTION,       // @mention en el muro
+    EVENT_SHARED,        // Evento privado compartido
+    COLLABORATOR_INVITE, // Invitación a co-organizar
+    COLLABORATOR_ACCEPTED, // Aceptación de colaboración
 
     // Moderación
     // Moderación

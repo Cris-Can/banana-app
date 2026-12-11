@@ -1,10 +1,12 @@
 package com.eventos.banana.domain.usecase.event
 
+import com.eventos.banana.core.logging.AppLogger
 import com.eventos.banana.data.repository.EncounterRepository
 import com.eventos.banana.data.repository.UserRepository
 import com.eventos.banana.domain.model.Encounter
 import com.eventos.banana.domain.model.EncounterMethod
 import com.eventos.banana.domain.model.EncounterLocation
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
 /**
@@ -43,7 +45,7 @@ class ProcessEncounterUseCase @Inject constructor(
                 result
             }
         } catch (e: Exception) {
-            android.util.Log.e("ProcessEncounterUC", "Error processing encounter", e)
+            AppLogger.e(e, "ProcessEncounterUC: Error processing encounter")
             Result.failure(e)
         }
     }
@@ -56,7 +58,8 @@ class ProcessEncounterUseCase @Inject constructor(
                 // userRepository.incrementEventsAttended(userId) // Delegado ahora a recordCheckIn
             }
         } catch (e: Exception) {
-            android.util.Log.e("ProcessEncounterUC", "Error updating attendance for $userId", e)
+            if (e is CancellationException) throw e
+            AppLogger.e(e, "ProcessEncounterUC: Error updating attendance for $userId")
         }
     }
 }

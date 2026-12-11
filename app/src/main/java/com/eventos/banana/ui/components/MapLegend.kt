@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.eventos.banana.R
 import com.eventos.banana.domain.model.EventType
+import com.eventos.banana.ui.home.getEventHue
 import com.eventos.banana.ui.util.localizedName
 
 @Composable
@@ -52,14 +53,14 @@ fun MapLegend(
                 modifier = Modifier.padding(horizontal = 4.dp)
             ) {
                 Text(
-                    "Categorías",
+                    stringResource(R.string.map_legend_title),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
                 Icon(
                     imageVector = if (isLegendExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                    contentDescription = if (isLegendExpanded) "Colapsar" else "Expandir",
+                    contentDescription = if (isLegendExpanded) stringResource(R.string.common_collapse) else stringResource(R.string.common_expand),
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.primary
                 )
@@ -111,7 +112,7 @@ fun MapLegend(
                                 modifier = Modifier
                                     .size(8.dp)
                                     .background(
-                                        color = androidx.compose.ui.graphics.Color.hsv(hue, 0.7f, 0.9f),
+                                        color = Color.hsv(hue, 0.7f, 0.9f),
                                         shape = CircleShape
                                     )
                             )
@@ -135,18 +136,5 @@ fun MapLegend(
                 }
             }
         }
-    }
-}
-
-private fun getEventHue(type: EventType): Float {
-    return when (type) {
-        EventType.DEPORTES -> 120f
-        EventType.SOCIAL -> 270f
-        EventType.CULTURAL -> 330f
-        EventType.EDUCATIVO -> 240f
-        EventType.JUEGOS -> 180f
-        EventType.GASTRONOMIA -> 30f
-        EventType.AIRE_LIBRE -> 150f
-        else -> 0f
     }
 }

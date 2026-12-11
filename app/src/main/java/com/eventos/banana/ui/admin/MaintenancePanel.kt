@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.eventos.banana.ui.components.BananaButton
 
 @Composable
 fun MaintenancePanel(
@@ -37,6 +38,78 @@ fun MaintenancePanel(
                 } else {
                     Text("Limpiar Base de Datos")
                 }
+            }
+
+            Spacer(Modifier.height(16.dp))
+            HorizontalDivider()
+            Spacer(Modifier.height(16.dp))
+
+            Text(
+                "Reparar Contadores",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.tertiary
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Recorre todos los usuarios con contadores sociales > 0 y los recalcula desde las colecciones V2 reales (friendships, friend_requests). Útil si hay contadores fantasma del sistema anterior.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            Spacer(Modifier.height(12.dp))
+            Button(
+                onClick = { toolsVm.repairGhostCounters() },
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !toolsState.isRepairing
+            ) {
+                if (toolsState.isRepairing) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = MaterialTheme.colorScheme.onTertiary)
+                } else {
+                    Text("Reparar contadores fantasma")
+                }
+            }
+            toolsState.repairResult?.let { result ->
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = result,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (result.startsWith("")) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+            HorizontalDivider()
+            Spacer(Modifier.height(16.dp))
+
+            Text(
+                "Reparar Conversaciones",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.tertiary
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Busca conversaciones corruptas (IDs conv_ que no pertenecen al usuario) y las repara automáticamente. Útil si ves errores PERMISSION_DENIED al abrir conversaciones.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            Spacer(Modifier.height(12.dp))
+            Button(
+                onClick = { toolsVm.repairConversations() },
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary),
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !toolsState.isRepairingConversations
+            ) {
+                if (toolsState.isRepairingConversations) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = MaterialTheme.colorScheme.onTertiary)
+                } else {
+                    Text("Reparar conversaciones")
+                }
+            }
+            toolsState.conversationRepairResult?.let { result ->
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = result,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (result.startsWith("")) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
+                )
             }
         }
     }

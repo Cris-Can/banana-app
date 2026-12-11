@@ -4,6 +4,7 @@ import com.eventos.banana.domain.model.EventStatus
 import com.eventos.banana.data.remote.model.EventDto
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
+import com.eventos.banana.core.logging.AppLogger
 import javax.inject.Inject
 
 class EventModerationRepository @Inject constructor(
@@ -75,12 +76,12 @@ class EventModerationRepository @Inject constructor(
             
             if (markedCount > 0) {
                 batch.commit().await()
-                android.util.Log.d("EventModerationRepo", "Marked $markedCount events as ratable")
+                AppLogger.d("EventModerationRepo", "Marked $markedCount events as ratable")
             }
             
             Result.success(markedCount)
         } catch (e: Exception) {
-            android.util.Log.e("EventModerationRepo", "Error marking events as ratable", e)
+            AppLogger.e("EventModerationRepo", "Error marking events as ratable", e)
             Result.failure(e)
         }
     }

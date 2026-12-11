@@ -13,7 +13,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.eventos.banana.R
 
 @Composable
 fun RankingGuideOverlay(onDismiss: () -> Unit) {
@@ -44,16 +46,13 @@ fun RankingGuideOverlay(onDismiss: () -> Unit) {
             ) {
                 Text("🏆", style = MaterialTheme.typography.displaySmall)
                 Text(
-                    "Ranking de Usuarios",
+                    stringResource(R.string.ranking_guide_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = Color.Black
                 )
                 Text(
-                    "• Los usuarios aparecen ordenados por puntuación\n" +
-                    "• Asiste a eventos y recibe calificaciones para subir\n" +
-                    "• Sé un Top Panorama y destaca en tu comuna\n" +
-                    "• Tu reputación abre más oportunidades",
+                    stringResource(R.string.ranking_guide_body),
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.DarkGray,
                     textAlign = TextAlign.Start
@@ -63,7 +62,7 @@ fun RankingGuideOverlay(onDismiss: () -> Unit) {
                     onClick = onDismiss,
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1A1A1A))
                 ) {
-                    Text("Entendido", color = Color.White)
+                    Text(stringResource(R.string.common_got_it), color = Color.White)
                 }
             }
         }

@@ -8,11 +8,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
-import timber.log.Timber
+import com.eventos.banana.core.logging.AppLogger
 
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
+import javax.inject.Singleton
 import com.eventos.banana.core.utils.safeCall
+import com.google.firebase.functions.FirebaseFunctions
 
 /**
  * Subscription state management
@@ -27,12 +29,14 @@ enum class SubscriptionState {
     UNKNOWN         // Unable to determine state
 }
 
+@Singleton
 class BillingRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val userRepository: UserRepository,
     private val authRepository: com.eventos.banana.data.repository.AuthRepository,
     private val eventRepository: com.eventos.banana.data.repository.EventRepository,
-    @com.eventos.banana.di.ApplicationScope private val appScope: CoroutineScope
+    @com.eventos.banana.di.ApplicationScope private val appScope: CoroutineScope,
+    private val firebaseFunctions: FirebaseFunctions
 ) : PurchasesUpdatedListener {
 
     private val _billingSetupComplete = MutableStateFlow(false)
@@ -50,6 +54,8 @@ class BillingRepository @Inject constructor(
     // Store event ID for boost purchase using SharedPreferences to survive process death
     private val prefs = context.getSharedPreferences("billing_prefs", Context.MODE_PRIVATE)
 
+    private var retryCount = 0
+
     private var pendingBoostEventId: String?
         get() = prefs.getString("pending_boost_event_id", null)
         set(value) {
@@ -58,7 +64,12 @@ class BillingRepository @Inject constructor(
 
     private val billingClient = BillingClient.newBuilder(context)
         .setListener(this)
-        .enablePendingPurchases()
+        .enablePendingPurchases(
+            PendingPurchasesParams.newBuilder()
+                .enableOneTimeProducts()
+                .build()
+        )
+        .enableAutoServiceReconnection()
         .build()
 
     // 💰 PRODUCT IDs (Must match Google Play Console)
@@ -67,8 +78,9 @@ class BillingRepository @Inject constructor(
         const val INAPP_EVENT_BOOST = "event_boost_24h"
         const val INAPP_CREDITS_3PACK = "rating_credits_3pack"
         
-        // Periodic verification interval (1 hour)
-        private const val PERIODIC_VERIFICATION_INTERVAL_MS = 60 * 60 * 1000L
+        // Periodic verification interval (5 minutes)
+        private const val PERIODIC_VERIFICATION_INTERVAL_MS = 5 * 60 * 1000L
+        private const val MAX_RETRY_COUNT = 10
     }
 
     init {
@@ -80,6 +92,7 @@ class BillingRepository @Inject constructor(
         billingClient.startConnection(object : BillingClientStateListener {
             override fun onBillingSetupFinished(billingResult: BillingResult) {
                 if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                    retryCount = 0
                     _billingSetupComplete.value = true
                     queryProductDetails()
                     checkActiveSubscriptions()
@@ -94,20 +107,24 @@ class BillingRepository @Inject constructor(
                         }
                     }
                 } else {
-                    Timber.e("BillingRepository", "Setup failed: ${billingResult.debugMessage}")
-                    // Retry after delay
-                    appScope.launch {
-                        kotlinx.coroutines.delay(5000)
-                        if (!_billingSetupComplete.value) {
-                            startConnection()
+                    retryCount++
+                    AppLogger.e("BillingRepository", "Setup failed (retry $retryCount/$MAX_RETRY_COUNT): ${billingResult.debugMessage}")
+                    if (retryCount < MAX_RETRY_COUNT) {
+                        appScope.launch {
+                            kotlinx.coroutines.delay(5000)
+                            if (!_billingSetupComplete.value) {
+                                startConnection()
+                            }
                         }
+                    } else {
+                        AppLogger.e("BillingRepository", "Max retries reached for billing setup, giving up")
                     }
                 }
             }
 
             override fun onBillingServiceDisconnected() {
                 _billingSetupComplete.value = false
-                Timber.d("BillingRepository", "Billing service disconnected, will retry")
+                AppLogger.d("BillingRepository", "Billing service disconnected, will retry")
             }
         })
     }
@@ -142,15 +159,37 @@ class BillingRepository @Inject constructor(
                 if (goldPurchase != null) {
                     val state = determineSubscriptionState(goldPurchase)
                     _subscriptionState.value = state
-                    _subscriptionExpiryMillis.value = goldPurchase.purchaseTime
+                    _subscriptionExpiryMillis.value = goldPurchase.originalJson?.let {
+                        try { org.json.JSONObject(it).optLong("expiryTimeMillis", 0) } catch (e: org.json.JSONException) { 0 }
+                    }
                     
-                    Timber.d("BillingRepository", "Subscription verification: state=$state")
+                    AppLogger.d("BillingRepository", "Subscription verification: state=$state")
                 } else {
-                    // No subscription found
+                    // No subscription found locally — force server-side verification
                     _subscriptionState.value = SubscriptionState.UNKNOWN
                     _subscriptionExpiryMillis.value = null
+                    serverSideForceVerify()
                 }
             }
+        }
+    }
+    
+    /**
+     * Call Cloud Function to force-verify subscription status server-side
+     */
+    private fun serverSideForceVerify() {
+        val uid = authRepository.currentUid() ?: return
+        appScope.launch {
+            val functions = firebaseFunctions
+            functions
+                .getHttpsCallable("validateAndGrantPurchase")
+                .call(hashMapOf("forceVerify" to true))
+                .addOnSuccessListener {
+                    AppLogger.d("BillingRepository", "Server-side force verify completed")
+                }
+                .addOnFailureListener { e ->
+                    AppLogger.w(e, "BillingRepository", "Server-side force verify failed")
+                }
         }
     }
     
@@ -163,21 +202,24 @@ class BillingRepository @Inject constructor(
                 // Check if auto-renewing is enabled
                 val purchaseData = purchase.originalJson
                 if (purchaseData != null) {
-                    try {
+                    return try {
                         val json = org.json.JSONObject(purchaseData)
                         val autoRenewing = json.optBoolean("autoRenewing", true)
                         val expiryTimeMillis = json.optLong("expiryTimeMillis", 0)
-                        
+
                         if (System.currentTimeMillis() > expiryTimeMillis) {
-                            return SubscriptionState.EXPIRED
+                            SubscriptionState.EXPIRED
+                        } else if (autoRenewing) {
+                            SubscriptionState.ACTIVE
+                        } else {
+                            SubscriptionState.CANCELED
                         }
-                        
-                        return if (autoRenewing) SubscriptionState.ACTIVE else SubscriptionState.CANCELED
                     } catch (e: org.json.JSONException) {
-                        Timber.e(e, "Failed to parse purchase data")
+                        AppLogger.e(e, "Failed to parse purchase data")
+                        SubscriptionState.UNKNOWN // fail-closed: no asumir ACTIVE
                     }
                 }
-                SubscriptionState.ACTIVE
+                SubscriptionState.UNKNOWN // fail-closed: no asumir ACTIVE si no hay purchaseData
             }
             Purchase.PurchaseState.PENDING -> SubscriptionState.PENDING
             else -> SubscriptionState.UNKNOWN
@@ -209,15 +251,15 @@ class BillingRepository @Inject constructor(
                 )
             ).build()
 
-        billingClient.queryProductDetailsAsync(subParams) { billingResult, productDetailsList ->
+        billingClient.queryProductDetailsAsync(subParams) { billingResult, result ->
             if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
-                updateProductMap(productDetailsList)
+                updateProductMap(result.productDetailsList)
             }
         }
         
-        billingClient.queryProductDetailsAsync(inAppParams) { billingResult, productDetailsList ->
+        billingClient.queryProductDetailsAsync(inAppParams) { billingResult, result ->
              if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
-                updateProductMap(productDetailsList)
+                updateProductMap(result.productDetailsList)
             }
         }
     }
@@ -231,7 +273,7 @@ class BillingRepository @Inject constructor(
     fun launchBillingFlow(activity: Activity, productId: String, eventId: String? = null): Boolean {
         val productDetails = _productDetails.value[productId]
         if (productDetails == null) {
-            android.util.Log.e("BillingRepository", "Product not found: $productId. Check Google Play Console.")
+            AppLogger.e("Product not found: $productId. Check Google Play Console.")
             return false
         }
         
@@ -307,13 +349,13 @@ class BillingRepository @Inject constructor(
                     "eventId" to (if (productId == INAPP_EVENT_BOOST) pendingBoostEventId else null)
                 )
                 
-                val functions = com.google.firebase.functions.FirebaseFunctions.getInstance()
+                val functions = firebaseFunctions
                 functions
                     .getHttpsCallable("validateAndGrantPurchase")
                     .call(data)
                     .await()
                 
-                Timber.d("Purchase validated server-side for $productId")
+                AppLogger.d("Purchase validated server-side for $productId")
                 if (productId == INAPP_EVENT_BOOST) {
                     pendingBoostEventId = null
                     consumePurchase(purchase.purchaseToken)
@@ -329,11 +371,19 @@ class BillingRepository @Inject constructor(
         }
     }
 
-    private fun consumePurchase(purchaseToken: String) {
+    private fun consumePurchase(purchaseToken: String, retryCount: Int = 3) {
         val consumeParams = ConsumeParams.newBuilder()
             .setPurchaseToken(purchaseToken)
             .build()
-        billingClient.consumeAsync(consumeParams) { _, _ -> }
+        billingClient.consumeAsync(consumeParams) { billingResult, _ ->
+            if (billingResult.responseCode != BillingClient.BillingResponseCode.OK && retryCount > 0) {
+                AppLogger.w("BillingRepository", "consumeAsync failed (retries left: $retryCount), retrying...")
+                appScope.launch {
+                    kotlinx.coroutines.delay((4 - retryCount) * 2000L) // backoff: 2s, 4s, 6s
+                    consumePurchase(purchaseToken, retryCount - 1)
+                }
+            }
+        }
     }
     
     fun checkActiveSubscriptions() {
@@ -349,10 +399,11 @@ class BillingRepository @Inject constructor(
                      val state = determineSubscriptionState(goldPurchase)
                      _subscriptionState.value = state
                      
-                     Timber.d("BillingRepository", "Subscription state refreshed: $state")
+                     AppLogger.d("BillingRepository", "Subscription state refreshed: $state")
                  } else {
-                     // No active subscription
+                     // No active subscription — trigger server-side verify
                      _subscriptionState.value = SubscriptionState.UNKNOWN
+                     serverSideForceVerify()
                  }
              }
         }

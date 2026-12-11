@@ -1,21 +1,24 @@
 package com.eventos.banana.ui.home
 
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.eventos.banana.data.repository.FeedRepository
 import com.eventos.banana.data.repository.UserRepository
 import com.eventos.banana.domain.model.FeedPost
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
+import com.eventos.banana.core.logging.AppLogger
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import com.eventos.banana.data.repository.EventRepository
 import com.eventos.banana.data.repository.AuthRepository
+import com.eventos.banana.domain.model.UserProfile
 
 data class FeedUiState(
     val posts: List<FeedPost> = emptyList(),
@@ -48,6 +51,9 @@ class FeedViewModel @AssistedInject constructor(
     private val _uiState = MutableStateFlow(FeedUiState())
     val uiState: StateFlow<FeedUiState> = _uiState
 
+    private val _snackbarEvent = MutableSharedFlow<String>()
+    val snackbarEvent: SharedFlow<String> = _snackbarEvent.asSharedFlow()
+
     init {
         loadPosts()
         loadCreatorInfo()
@@ -68,7 +74,7 @@ class FeedViewModel @AssistedInject constructor(
 
     private fun loadPosts() {
         viewModelScope.launch {
-            android.util.Log.d("FeedViewModel", "🔵 Starting to collect posts...")
+            AppLogger.d("🔵 Starting to collect posts...")
             _uiState.value = _uiState.value.copy(isLoading = true)
             try {
                 // 🛡️ BLOCKING LOGIC — se carga UNA sola vez antes del collect
@@ -80,7 +86,7 @@ class FeedViewModel @AssistedInject constructor(
                 }
 
                 repository.getPosts(eventId).collect { posts ->
-                    android.util.Log.d("FeedViewModel", "🟢 Collected ${posts.size} posts from repository")
+                    AppLogger.d("🟢 Collected ${posts.size} posts from repository")
 
                     val filteredPosts = if (blockedUsers.isEmpty()) {
                         posts
@@ -88,21 +94,17 @@ class FeedViewModel @AssistedInject constructor(
                         posts.filter { post -> post.userId !in blockedUsers }
                     }
 
-                    android.util.Log.d("FeedViewModel", "🛡️ Filtered ${posts.size - filteredPosts.size} blocked posts")
-
-                    filteredPosts.forEachIndexed { index, post ->
-                        android.util.Log.d("FeedViewModel", "  ViewModel Post $index: content='${post.content}'")
-                    }
+                    AppLogger.d("🛡️ Filtered ${posts.size - filteredPosts.size} blocked posts")
 
                     _uiState.value = _uiState.value.copy(
                         posts = filteredPosts,
                         isLoading = false,
                         error = null
                     )
-                    android.util.Log.d("FeedViewModel", "✅ UI State updated with ${_uiState.value.posts.size} posts")
+                    AppLogger.d("✅ UI State updated with ${_uiState.value.posts.size} posts")
                 }
             } catch (e: Exception) {
-                android.util.Log.e("FeedViewModel", "❌ Error collecting posts", e)
+                AppLogger.e(e, "❌ Error collecting posts")
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     error = "No se pudieron cargar los mensajes: ${e.message}"
@@ -119,13 +121,12 @@ class FeedViewModel @AssistedInject constructor(
         _uiState.value = _uiState.value.copy(replyingTo = null)
     }
 
-    fun createPost(userId: String, content: String, imageBytes: ByteArray?) {
+    fun createPost(userId: String, content: String, imageBytes: ByteArray?, mentionedUserIds: List<String> = emptyList()) {
         if (content.isBlank() && imageBytes == null) return
 
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isUploading = true)
 
-            // Obtener nickname actualizado
             val userProfile = userRepository.getUserProfile(userId)
             val nickname = userProfile?.nickname ?: "Usuario"
 
@@ -141,7 +142,8 @@ class FeedViewModel @AssistedInject constructor(
                 replyToId = replyingTo?.id,
                 replyToNickname = replyingTo?.userNickname,
                 replyToContent = replyingTo?.content?.let { if (it.length > 50) it.take(47) + "..." else it },
-                replyToUserId = replyingTo?.userId
+                replyToUserId = replyingTo?.userId,
+                mentionedUserIds = mentionedUserIds
             )
 
             val result = repository.createPost(post, imageBytes)
@@ -153,10 +155,8 @@ class FeedViewModel @AssistedInject constructor(
                 )
             } else {
                 _uiState.value = _uiState.value.copy(isUploading = false, error = null, replyingTo = null)
-                
-                // 🔔 NOTIFICAR AL USUARIO RESPONDIDO (Push)
+
                 if (replyingTo != null && replyingTo.userId != userId) {
-                    android.util.Log.d("FeedViewModel", "🔔 Sending response notification to user: ${replyingTo.userId}")
                     notificationRepository.sendNotification(
                         com.eventos.banana.domain.model.AppNotification(
                             userId = replyingTo.userId,
@@ -168,13 +168,23 @@ class FeedViewModel @AssistedInject constructor(
                             type = com.eventos.banana.domain.model.NotificationType.EVENT_WALL_POST
                         )
                     )
-                } else if (replyingTo?.userId == userId) {
-                    android.util.Log.d("FeedViewModel", "🚫 Notification skipped: Self-reply")
                 }
-                
-                android.util.Log.d("FeedViewModel", "Post created successfully.")
+
+                if (mentionedUserIds.isNotEmpty()) {
+                    val event = eventRepository.getEventById(eventId).getOrNull()
+                    eventRepository.sendMentionNotifications(
+                        eventId = eventId,
+                        mentionedUserIds = mentionedUserIds,
+                        mentionedByNickname = nickname,
+                        eventTitle = event?.title ?: ""
+                    )
+                }
             }
         }
+    }
+
+    suspend fun searchUsers(query: String): List<UserProfile> {
+        return userRepository.searchUsers(query)
     }
 
     
@@ -188,7 +198,8 @@ class FeedViewModel @AssistedInject constructor(
                      posts = _uiState.value.posts.filter { it.userId != targetUid }
                  )
              } catch (e: Exception) {
-                 android.util.Log.e("FeedViewModel", "Error blocking user", e)
+                 AppLogger.e(e, "Error blocking user")
+                 _snackbarEvent.tryEmit("Error al bloquear usuario")
              }
          }
     }
@@ -197,7 +208,10 @@ class FeedViewModel @AssistedInject constructor(
         viewModelScope.launch {
             try {
                 userRepository.reportUser(currentUid, post.userId, "POST_REPORT: ${post.id} - $reason")
-            } catch (e: Exception) { android.util.Log.e("FeedViewModel", "Error reporting post", e) }
+            } catch (e: Exception) {
+                AppLogger.e(e, "Error reporting post")
+                _snackbarEvent.tryEmit("Error al reportar publicación")
+            }
         }
     }
 }

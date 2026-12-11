@@ -1,6 +1,10 @@
 package com.eventos.banana.data.remote.model
 
-import com.eventos.banana.domain.model.*
+import com.eventos.banana.domain.model.Event
+import com.eventos.banana.domain.model.EventStatus
+import com.eventos.banana.domain.model.EventType
+import com.eventos.banana.domain.model.JoinQuestion
+import com.eventos.banana.domain.model.JoinRequest
 import com.google.firebase.firestore.PropertyName
 
 /**
@@ -42,6 +46,8 @@ data class EventDto(
     val cancelledAt: Long? = null,
     val cancelReason: String? = null,
     val approvedParticipants: List<String> = emptyList(),
+    val collaborators: List<String> = emptyList(),
+    val pendingCollaboratorInvites: List<String> = emptyList(),
     val pendingRequests: List<JoinRequest> = emptyList(),
     val rejectedParticipants: List<String> = emptyList(),
     val minimumScore: Double? = null,
@@ -63,7 +69,7 @@ data class EventDto(
             title = title,
             description = description,
             category = category,
-            eventType = try { EventType.valueOf(eventType) } catch (e: Exception) { EventType.OTRO },
+            eventType = try { EventType.valueOf(eventType) } catch (e: IllegalArgumentException) { EventType.OTRO },
             country = country,
             region = region,
             commune = commune,
@@ -84,10 +90,12 @@ data class EventDto(
             isPublic = isPublic,
             approvalRequired = approvalRequired,
             joinQuestions = joinQuestions,
-            status = try { EventStatus.valueOf(status) } catch (e: Exception) { EventStatus.OPEN },
+            status = try { EventStatus.valueOf(status) } catch (e: IllegalArgumentException) { EventStatus.OPEN },
             cancelledAt = cancelledAt,
             cancelReason = cancelReason,
             approvedParticipants = approvedParticipants,
+            collaborators = collaborators,
+            pendingCollaboratorInvites = pendingCollaboratorInvites,
             pendingRequests = pendingRequests,
             rejectedParticipants = rejectedParticipants,
             minimumScore = minimumScore,
@@ -135,6 +143,8 @@ data class EventDto(
                 cancelledAt = domain.cancelledAt,
                 cancelReason = domain.cancelReason,
                 approvedParticipants = domain.approvedParticipants,
+                collaborators = domain.collaborators,
+                pendingCollaboratorInvites = domain.pendingCollaboratorInvites,
                 pendingRequests = domain.pendingRequests,
                 rejectedParticipants = domain.rejectedParticipants,
                 minimumScore = domain.minimumScore,

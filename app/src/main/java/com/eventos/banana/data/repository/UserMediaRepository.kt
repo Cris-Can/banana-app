@@ -4,8 +4,11 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
+import com.eventos.banana.core.logging.AppLogger
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class UserMediaRepository @Inject constructor(
     private val firestore: FirebaseFirestore,
     private val storageDataSource: com.eventos.banana.data.remote.storage.FirebaseStorageDataSource
@@ -23,7 +26,7 @@ class UserMediaRepository @Inject constructor(
             val uploadResult = storageDataSource.uploadFile(imagePath, imageBytes)
             val downloadUrl = uploadResult.getOrThrow()
 
-            android.util.Log.d("UserMediaRepository", "Photo uploaded OK: $downloadUrl")
+            AppLogger.d("UserMediaRepository", "Photo uploaded OK: $downloadUrl")
 
             // Update Firestore with the URL
             when {
@@ -34,7 +37,7 @@ class UserMediaRepository @Inject constructor(
 
             Result.success(Unit)
         } catch (e: Exception) {
-            android.util.Log.e("UserMediaRepository", "❌ Photo upload failed: ${e.message}", e)
+            AppLogger.e("UserMediaRepository", "âŒ Photo upload failed: ${e.message}", e)
             Result.failure(e)
         }
     }

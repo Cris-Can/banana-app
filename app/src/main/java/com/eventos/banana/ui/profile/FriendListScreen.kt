@@ -17,9 +17,16 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import androidx.compose.ui.draw.clip
-import com.eventos.banana.ui.profile.FriendListViewModel
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.ui.unit.sp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -27,7 +34,14 @@ fun FriendListScreen(
     currentUserId: String,
     onBack: () -> Unit,
     onUserClick: (String) -> Unit,
+    onProfileClick: () -> Unit = {},
+    onNotificationsClick: () -> Unit = {},
     initialTab: Int = 0,
+    isProfileVisible: Boolean = true,
+    profilePhotoUrl: String? = null,
+    nickname: String? = null,
+    isGold: Boolean = false,
+    unreadNotifications: Int = 0,
     viewModel: FriendListViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -37,6 +51,14 @@ fun FriendListScreen(
 
     LaunchedEffect(currentUserId) {
         viewModel.observeData(currentUserId)
+    }
+
+    LaunchedEffect(isProfileVisible) {
+        if (isProfileVisible) {
+            viewModel.reloadSuggestions(currentUserId)
+        } else {
+            viewModel.clearSuggestions()
+        }
     }
 
     Scaffold(
@@ -83,7 +105,52 @@ fun FriendListScreen(
                 )
             } else {
                 TopAppBar(
-                    title = { Text(stringResource(com.eventos.banana.R.string.friends_title)) },
+                    title = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.TopStart) {
+                                if (!profilePhotoUrl.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = profilePhotoUrl,
+                                        contentDescription = null,
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(androidx.compose.foundation.shape.CircleShape)
+                                            .then(if (isGold) Modifier.border(2.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFFFD700), Color(0xFFFFA000))), androidx.compose.foundation.shape.CircleShape) else Modifier)
+                                            .clickable { onProfileClick() },
+                                        contentScale = ContentScale.Crop
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(androidx.compose.foundation.shape.CircleShape)
+                                            .background(MaterialTheme.colorScheme.tertiaryContainer)
+                                            .then(if (isGold) Modifier.border(2.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFFFFD700), Color(0xFFFFA000))), androidx.compose.foundation.shape.CircleShape) else Modifier)
+                                            .clickable { onProfileClick() },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("👤", style = MaterialTheme.typography.titleMedium)
+                                    }
+                                }
+                                if (isGold) {
+                                    Text(
+                                        "👑",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier
+                                            .offset(x = (-4).dp, y = (-4).dp)
+                                            .graphicsLayer(rotationZ = -15f)
+                                            .zIndex(1f)
+                                    )
+                                }
+                            }
+                            nickname?.let {
+                                Text(it, style = MaterialTheme.typography.titleMedium)
+                            }
+                        }
+                    },
                     navigationIcon = {
                         IconButton(onClick = onBack) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(com.eventos.banana.R.string.common_back))
@@ -92,6 +159,17 @@ fun FriendListScreen(
                     actions = {
                         IconButton(onClick = { isSearchActive = true }) {
                             Icon(Icons.Default.Search, stringResource(com.eventos.banana.R.string.home_cd_search))
+                        }
+                        IconButton(onClick = onNotificationsClick) {
+                            BadgedBox(
+                                badge = {
+                                    if (unreadNotifications > 0) {
+                                        Badge { Text(unreadNotifications.toString()) }
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.Filled.Notifications, null)
+                            }
                         }
                     }
                 )
@@ -187,6 +265,13 @@ fun FriendListScreen(
                         selectedContentColor = MaterialTheme.colorScheme.primary,
                         unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Tab(
+                        selected = selectedTab == 3,
+                        onClick = { selectedTab = 3 },
+                        text = { Text(stringResource(com.eventos.banana.R.string.friends_tab_sent), fontWeight = if(selectedTab == 3) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal) },
+                        selectedContentColor = MaterialTheme.colorScheme.primary,
+                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
     
                 if (uiState.isLoading) {
@@ -277,11 +362,23 @@ fun FriendListScreen(
                                         user = request,
                                         onClick = { onUserClick(request.uid) },
                                         action = {
-                                            com.eventos.banana.ui.components.BananaButton(
-                                                onClick = { viewModel.acceptRequest(currentUserId, request.uid) },
-                                                text = stringResource(com.eventos.banana.R.string.friends_accept),
-                                                modifier = Modifier.width(100.dp).height(36.dp)
-                                            )
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                com.eventos.banana.ui.components.BananaButton(
+                                                    onClick = { viewModel.acceptRequest(currentUserId, request.uid) },
+                                                    text = stringResource(com.eventos.banana.R.string.friends_accept),
+                                                    modifier = Modifier.width(90.dp).height(36.dp)
+                                                )
+                                                OutlinedButton(
+                                                    onClick = { viewModel.rejectRequest(currentUserId, request.uid) },
+                                                    modifier = Modifier.width(90.dp).height(36.dp),
+                                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                                                ) {
+                                                    Text(stringResource(com.eventos.banana.R.string.friends_reject), style = MaterialTheme.typography.labelSmall)
+                                                }
+                                            }
                                         }
                                     )
                                 }
@@ -289,6 +386,30 @@ fun FriendListScreen(
                                     item { 
                                         Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) {
                                             Text(stringResource(com.eventos.banana.R.string.friends_empty_requests), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            }
+                            3 -> { // Sent Requests
+                                 items(uiState.sentRequests) { sent ->
+                                    FriendItem(
+                                        user = sent,
+                                        onClick = { onUserClick(sent.uid) },
+                                        action = {
+                                            OutlinedButton(
+                                                onClick = { viewModel.cancelSentRequest(currentUserId, sent.uid) },
+                                                modifier = Modifier.width(100.dp).height(36.dp),
+                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                                            ) {
+                                                Text(stringResource(com.eventos.banana.R.string.friends_cancel), style = MaterialTheme.typography.labelSmall)
+                                            }
+                                        }
+                                    )
+                                }
+                                 if (uiState.sentRequests.isEmpty()) {
+                                    item {
+                                        Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) {
+                                            Text(stringResource(com.eventos.banana.R.string.friends_empty_sent), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
                                 }
@@ -310,9 +431,18 @@ fun FriendListScreen(
                                  if (uiState.suggestions.isEmpty()) {
                                     item {
                                         Column(Modifier.padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Text(stringResource(com.eventos.banana.R.string.friends_empty_suggestions), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                            Spacer(Modifier.height(8.dp))
-                                            Text(stringResource(com.eventos.banana.R.string.friends_invite), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            if (!isProfileVisible) {
+                                                Text(
+                                                    "Tienes la visibilidad desactivada. Actívala en Ajustes > Privacidad para recibir sugerencias.",
+                                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            } else {
+                                                Text(stringResource(com.eventos.banana.R.string.friends_empty_suggestions), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                                Spacer(Modifier.height(8.dp))
+                                                Text(stringResource(com.eventos.banana.R.string.friends_invite), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
                                         }
                                     }
                                 }

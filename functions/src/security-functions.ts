@@ -12,8 +12,11 @@ const db = admin.firestore();
  * =====================================================
  */
 export const checkRateLimitGuard = onCall(async (request) => {
-  // 1. Auth check (optional - some actions may be unauthenticated)
-  const userId = request.auth?.uid || request.data.userId || "anonymous";
+  // 1. Auth check — REQUERIDO
+  if (!request.auth?.uid) {
+    throw new HttpsError("unauthenticated", "Debes estar autenticado.");
+  }
+  const userId = request.auth.uid;
   const { action } = request.data;
 
   if (!action || typeof action !== "string") {

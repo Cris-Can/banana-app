@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.eventos.banana.domain.model.ConversationTheme
+import com.eventos.banana.core.logging.AppLogger
 
 @Composable
 fun ThemeConfigDialog(
@@ -139,7 +140,7 @@ private fun ColorPickerRow(label: String, selectedColor: String?, onColorSelecte
                 modifier = Modifier
                     .size(24.dp)
                     .clip(CircleShape)
-                    .background(selectedColor?.let { try { Color(android.graphics.Color.parseColor(it)) } catch(e:Exception) { Color.Transparent } } ?: Color.Transparent)
+                    .background(selectedColor?.let { try { Color(android.graphics.Color.parseColor(it)) } catch(e:Exception) { AppLogger.w(e, "Invalid theme color"); Color.Transparent } } ?: Color.Transparent)
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(label, style = MaterialTheme.typography.titleMedium)

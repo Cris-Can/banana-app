@@ -6,14 +6,18 @@ import com.eventos.banana.data.repository.MessageRepository
 import com.eventos.banana.data.repository.UserRepository
 import com.eventos.banana.util.AudioPlayerHelper
 import com.eventos.banana.util.AudioRecorderHelper
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
+import com.eventos.banana.core.logging.AppLogger
 
 
 @HiltViewModel(assistedFactory = ChatViewModel.Factory::class)
@@ -34,37 +38,93 @@ class ChatViewModel @AssistedInject constructor(
         ): ChatViewModel
     }
 
-    private val _activeConversationId = MutableStateFlow(if (conversationId.startsWith("usr_")) null else conversationId)
+    private val _activeConversationId = MutableStateFlow<String?>(null)
     val activeConversationId = _activeConversationId.asStateFlow()
+
+    private val _snackbarEvent = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val snackbarEvent: SharedFlow<String> = _snackbarEvent.asSharedFlow()
 
     private var resolvedConversationId: String? = null
 
-    private suspend fun getOrCreateActualConversationId(): String? {
-        if (!conversationId.startsWith("usr_")) {
+    init {
+        if (conversationId.startsWith("usr_")) {
+            AppLogger.d("init: usr_ prefix detected, conversationId=$conversationId, launching resolve")
+            viewModelScope.launch {
+                val resolved = resolveConversation()
+                AppLogger.d("init: resolveConversation returned=$resolved, resolvedConversationId=$resolvedConversationId")
+                resolvedConversationId?.let {
+                    _activeConversationId.value = it
+                    AppLogger.d("init: _activeConversationId set to $it")
+                } ?: AppLogger.w("init: resolvedConversationId is NULL, _activeConversationId NOT set")
+            }
+        } else {
+            AppLogger.d("init: direct conversationId=$conversationId, also resolving via repository")
+            // Siempre resolver via getOrCreateConversation para evitar IDs de docs
+            // previamente migrados (zgvTkb..., conv_...) que ya no existen en Firestore
+            // pero pueden persistir en cache y causar PERMISSION_DENIED.
+            viewModelScope.launch {
+                val resolved = resolveConversation()
+                AppLogger.d("init: resolveConversation returned=$resolved, resolvedConversationId=$resolvedConversationId")
+                resolvedConversationId?.let {
+                    _activeConversationId.value = it
+                    AppLogger.d("init: _activeConversationId set to $it")
+                } ?: AppLogger.w("init: resolvedConversationId is NULL, keeping original ID=$conversationId")
+            }
+        }
+    }
+
+    private suspend fun resolveConversation(): String? {
+        if (!conversationId.startsWith("usr_") && !conversationId.startsWith("conv_")) {
+            AppLogger.d("resolveConversation: already has valid ID, returning $conversationId")
+            resolvedConversationId = conversationId
             return conversationId
         }
-        resolvedConversationId?.let { return it }
+        resolvedConversationId?.let {
+            AppLogger.d("resolveConversation: already resolved, returning $it")
+            return it
+        }
+
+        val rawTargetId = if (conversationId.startsWith("usr_")) {
+            conversationId.substringAfter("usr_")
+        } else {
+            // conv_XXXX_YYYY → need to extract the other user
+            // We have currentUserId, the other user is in the ID after conv_ and not currentUserId
+            val parts = conversationId.removePrefix("conv_").split("_")
+            parts.firstOrNull { it != currentUserId } ?: return conversationId
+        }
+        val targetUserId = rawTargetId
+        AppLogger.d("resolveConversation: targetUserId=$targetUserId")
 
         return try {
-            val targetUserId = conversationId.substringAfter("usr_")
             val currentUserProfile = userRepository.getUserProfile(currentUserId)
+            AppLogger.d("resolveConversation: currentUserProfile=${currentUserProfile?.nickname}")
             val currentNickname = currentUserProfile?.nickname ?: "Usuario"
-            
+
+            AppLogger.d("resolveConversation: fetching otherUserProfile (uid=$targetUserId)")
             val otherUserProfile = userRepository.getUserProfile(targetUserId)
+            AppLogger.d("resolveConversation: otherUserProfile=${otherUserProfile?.nickname}")
             val otherNickname = otherUserProfile?.nickname ?: "Usuario"
 
+            AppLogger.d("resolveConversation: calling getOrCreateConversation(current=$currentUserId, other=$targetUserId)")
             val result = repository.getOrCreateConversation(
                 currentUserId = currentUserId,
                 otherUserId = targetUserId,
                 currentUserNickname = currentNickname,
                 otherUserNickname = otherNickname
             )
+            AppLogger.d("resolveConversation: getOrCreateConversation result=${result.isSuccess}, value=${result.getOrNull()}")
+
             result.getOrNull()?.also { newId ->
                 resolvedConversationId = newId
-                _activeConversationId.value = newId
+                AppLogger.d("resolveConversation: resolvedConversationId set to $newId")
             }
+            if (result.isFailure) {
+                AppLogger.e("resolveConversation: getOrCreateConversation FAILED: ${result.exceptionOrNull()?.message}")
+            }
+            result.getOrNull()
         } catch (e: Exception) {
-            android.util.Log.e("ChatViewModel", "Error getting or creating conversation", e)
+            AppLogger.e(e, "resolveConversation: EXCEPTION: ${e.message}")
+            _snackbarEvent.tryEmit("Error al cargar conversación")
             null
         }
     }
@@ -138,7 +198,7 @@ class ChatViewModel @AssistedInject constructor(
         _isSendingAudio.value = true
         _pendingAudioBytes.value = null
         viewModelScope.launch {
-            val actualId = getOrCreateActualConversationId() ?: return@launch
+            val actualId = resolveConversation() ?: return@launch
             repository.uploadAudio(actualId, currentUserId, bytes).onSuccess { url ->
                 repository.sendMessage(
                     conversationId = actualId,
@@ -151,6 +211,9 @@ class ChatViewModel @AssistedInject constructor(
             }
             _isSendingAudio.value = false
             _amplitudes.value = emptyList()
+            if (conversationId.startsWith("usr_")) {
+                _activeConversationId.value = actualId
+            }
         }
     }
 
@@ -161,15 +224,7 @@ class ChatViewModel @AssistedInject constructor(
         _amplitudes.value = emptyList()
     }
 
-    fun stopRecording(onComplete: (ByteArray) -> Unit) {
-        amplitudeJob?.cancel()
-        val audioFile = audioRecorderHelper.stopRecording()
-        if (audioFile != null && audioFile.exists()) {
-            onComplete(audioFile.readBytes())
-        }
-        _isRecording.value = false
-        _amplitude.value = 0f
-    }
+
 
     fun cancelRecording() {
         viewModelScope.launch {
@@ -194,20 +249,30 @@ class ChatViewModel @AssistedInject constructor(
 
     fun sendMessage(content: String, replyToId: String? = null) {
         viewModelScope.launch {
-            val actualId = getOrCreateActualConversationId() ?: return@launch
+            val actualId = resolveConversation()
+            AppLogger.d("sendMessage: resolveConversation returned=$actualId, content.length=${content.length}")
+            val resolved = actualId ?: run {
+                AppLogger.e("sendMessage: resolveConversation returned NULL, ABORTING send")
+                return@launch
+            }
             repository.sendMessage(
-                conversationId = actualId,
+                conversationId = resolved,
                 senderId = currentUserId,
                 content = content,
                 replyToId = replyToId
             )
+            AppLogger.d("sendMessage: message sent to conversationId=$resolved")
+            if (conversationId.startsWith("usr_")) {
+                _activeConversationId.value = resolved
+                AppLogger.d("sendMessage: _activeConversationId set to $resolved")
+            }
         }
     }
 
     fun sendAudio(audioBytes: ByteArray, durationMs: Int, replyToId: String? = null) {
         _isSendingAudio.value = true
         viewModelScope.launch {
-            val actualId = getOrCreateActualConversationId() ?: return@launch
+            val actualId = resolveConversation() ?: return@launch
             repository.uploadAudio(actualId, currentUserId, audioBytes).onSuccess { url ->
                 repository.sendMessage(
                     conversationId = actualId,
@@ -219,11 +284,15 @@ class ChatViewModel @AssistedInject constructor(
                 )
             }
             _isSendingAudio.value = false
+            if (conversationId.startsWith("usr_")) {
+                _activeConversationId.value = actualId
+            }
         }
     }
 
     fun toggleReaction(messageId: String, emoji: String) {
         if (conversationId.startsWith("usr_") && resolvedConversationId == null) return
+
         val actualId = resolvedConversationId ?: conversationId
         viewModelScope.launch {
             repository.toggleReaction(actualId, messageId, currentUserId, emoji)

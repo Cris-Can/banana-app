@@ -3,10 +3,17 @@ package com.eventos.banana.data.repository
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.tasks.await
+import com.eventos.banana.core.logging.AppLogger
+import com.eventos.banana.data.remote.model.UserProfileDto
+import com.eventos.banana.domain.model.UserProfile
+import com.google.firebase.functions.FirebaseFunctions
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class UserAdminRepository @Inject constructor(
-    private val firestore: FirebaseFirestore
+    private val firestore: FirebaseFirestore,
+    private val firebaseFunctions: FirebaseFunctions
 ) {
     private val users = firestore.collection("users")
 
@@ -38,7 +45,7 @@ class UserAdminRepository @Inject constructor(
                 doc.data?.plus("id" to doc.id) ?: emptyMap()
             }
         } catch (e: Exception) {
-            android.util.Log.e("UserAdminRepository", "Error getting reports", e)
+            AppLogger.e("UserAdminRepository", "Error getting reports", e)
             emptyList()
         }
     }
@@ -95,9 +102,9 @@ class UserAdminRepository @Inject constructor(
 
     suspend fun cleanupUsersDatabase(): Result<String> {
         return try {
-            val functions = com.google.firebase.functions.FirebaseFunctions.getInstance()
+            val functions = firebaseFunctions
             val result = functions.getHttpsCallable("cleanupUsersDatabase")
-                .call(mapOf("force" to true)) // Envío de datos ficticios para evitar error de shell/v2
+                .call(mapOf("force" to true))
                 .await()
             
             @Suppress("UNCHECKED_CAST")
@@ -105,6 +112,40 @@ class UserAdminRepository @Inject constructor(
             val message = data?.get("message")?.toString() ?: "Limpieza completada."
             Result.success(message)
         } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun searchUsersForAdmin(query: String): List<UserProfile> {
+        if (query.isBlank()) return emptyList()
+        return try {
+            val snapshot = users.orderBy("nickname")
+                .startAt(query)
+                .endAt(query + "\uf8ff")
+                .limit(20)
+                .get()
+                .await()
+            snapshot.documents.mapNotNull { doc ->
+                doc.toObject(UserProfileDto::class.java)?.toDomain()?.copy(uid = doc.id)
+            }
+        } catch (e: Exception) {
+            AppLogger.e("UserAdminRepository", "Error searching users", e)
+            emptyList()
+        }
+    }
+
+    suspend fun setAdminUser(targetUserId: String, isAdmin: Boolean): Result<Unit> {
+        return try {
+            val result = firebaseFunctions
+                .getHttpsCallable("setAdminUser")
+                .call(hashMapOf("targetUserId" to targetUserId, "isAdmin" to isAdmin))
+                .await()
+            @Suppress("UNCHECKED_CAST")
+            val data = result.data as? Map<String, Any>
+            val message = data?.get("message")?.toString() ?: "Operacion completada."
+            Result.success(Unit)
+        } catch (e: Exception) {
+            AppLogger.e("UserAdminRepository", "Error setting admin", e)
             Result.failure(e)
         }
     }

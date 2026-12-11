@@ -47,6 +47,11 @@
     <string name="auth_city_placeholder">Toca para buscar...</string>
     <string name="auth_location_selected">📍 Ubicación seleccionada: %1$s (%2$s)</string>
     <string name="auth_register_success">✅ Cuenta creada exitosamente! Revisa tu email para verificar tu cuenta antes de iniciar sesión.</string>
+
+    <string name="auth_accept_terms">Acepto la</string>
+    <string name="auth_terms_link">Política de Privacidad</string>
+    <string name="auth_and">y los</string>
+    <string name="auth_terms_of_service">Términos de Servicio</string>
     <string name="auth_apodo_label">Apodo</string>
     <string name="auth_detecting_location">Detectando ubicación...</string>
     <string name="auth_location_not_detected">Ubicación no detectada</string>
@@ -158,6 +163,11 @@
     <string name="notifications_title">Notificaciones</string>
     <string name="notifications_empty">No tienes notificaciones</string>
     <!-- Removed: notifications_channel_name, notifications_channel_desc -->
+    <string name="settings_retention_title">Limpieza automática</string>
+    <string name="settings_retention_desc">Eliminar notificaciones y vistas de perfil después de:</string>
+    <string name="settings_retention_1d">1 día</string>
+    <string name="settings_retention_3d">3 días</string>
+    <string name="settings_retention_7d">7 días</string>
 
     <!-- RATING -->
     <string name="rating_title">Calificar usuario</string>
@@ -175,6 +185,10 @@
     <!-- Removed: friends_tab_all -->
     <string name="friends_tab_requests">Solicitudes</string>
     <string name="friends_tab_suggestions">Sugerencias</string>
+    <string name="friends_tab_sent">Enviadas</string>
+    <string name="friends_reject">Rechazar</string>
+    <string name="friends_cancel">Cancelar</string>
+    <string name="friends_empty_sent">No tienes solicitudes enviadas.</string>
     <!-- Removed: friends_tab_all, friends_no_friends... -->
 
     <!-- MAP -->
@@ -265,12 +279,12 @@
     <string name="stats_attendance_rate">Tasa de Asistencia: %1$d%%</string>
 
     <!-- ONBOARDING -->
-    <string name="onboarding_title_1">Eventos Exclusivos</string>
-    <string name="onboarding_desc_1">Descubre panoramas únicos cerca de ti o crea los tuyos en segundos. ¡Sin complicaciones!</string>
-    <string name="onboarding_title_2">Comunidad Real</string>
-    <string name="onboarding_desc_2">Solo perfiles verdaderos. Tu seguridad es nuestra prioridad para que disfrutes con tranquilidad.</string>
-    <string name="onboarding_title_3">Tu Reputación Vale</string>
-    <string name="onboarding_desc_3">Sé un buen asistente, recibe calificaciones y destaca como un \'Top Panorama\' en tu ciudad.</string>
+    <string name="onboarding_title_1">Crea y Descubre Eventos</string>
+    <string name="onboarding_desc_1">Organiza panoramas en segundos o encuentra eventos únicos cerca de ti. Públicos o privados.</string>
+    <string name="onboarding_title_2">Comunidad Verificada</string>
+    <string name="onboarding_desc_2">Solo perfiles reales con email verificado. Reportes, moderación y bans para una comunidad segura.</string>
+    <string name="onboarding_title_3">Tu Reputación te Define</string>
+    <string name="onboarding_desc_3">Después de cada evento, los participantes se califican entre sí. Gana badges como 🍌 Top Panorama o ⭐ Confiable, y sube en el ranking de tu ciudad.</string>
     <string name="onboarding_title_4">Tu Ciudad, Tu Muro</string>
     <string name="onboarding_desc_4">+panoramas usa tu ubicación para mostrarte lo que pasa en tu comuna. ¡Actívala para la mejor experiencia!</string>
     <string name="onboarding_enable_start">Habilitar y Comenzar</string>
@@ -280,7 +294,7 @@
     <string name="app_icon_customize">Personaliza tu +panoramas</string>
     <string name="app_icon_description">Elige cómo se ve la app en tu teléfono.</string>
     <string name="app_icon_active">Activo</string>
-    <string name="app_icon_classic">Clásico</string>
+    <string name="app_icon_classic">Sunset Neón</string>
     <string name="app_icon_gold">Gold</string>
     <string name="app_icon_neon">Neon</string>
     <string name="app_icon_dark">Oscuro</string>
@@ -296,6 +310,9 @@
     <string name="map_address_optional">Dirección (opcional)</string>
     <string name="map_event_location_title">Ubicación del Evento</string>
     <string name="map_open_google_maps">Abrir en Google Maps</string>
+    <string name="map_search_placeholder">Buscar lugar...</string>
+    <string name="map_search_desc">Buscar</string>
+    <string name="map_clear_desc">Limpiar</string>
     <string name="common_back_nav">Volver</string>
     <string name="common_confirm_nav">Confirmar</string>
 
@@ -473,9 +490,14 @@
     <string name="event_type_deportes">Deportes</string>
     <string name="event_type_social">Social</string>
     <string name="event_type_cultural">Cultural</string>
+    <string name="event_type_musica">Música</string>
+    <string name="event_type_arte">Arte</string>
     <string name="event_type_educativo">Educativo</string>
+    <string name="event_type_tecnologia">Tecnología</string>
     <string name="event_type_juegos">Juegos</string>
     <string name="event_type_gastronomia">Gastronomía</string>
+    <string name="event_type_feria">Feria</string>
+    <string name="event_type_bienestar">Bienestar</string>
     <string name="event_type_aire_libre">Aire Libre</string>
     <string name="event_type_otro">Otro</string>
 
@@ -504,23 +526,58 @@
     <string name="sub_networking">Networking</string>
 
     <!-- SUBCATEGORIES: CULTURAL -->
-    <string name="sub_cine">Cine</string>
     <string name="sub_teatro">Teatro</string>
-    <string name="sub_museo">Museo</string>
-    <string name="sub_concierto">Concierto</string>
-    <string name="sub_arte">Arte</string>
     <string name="sub_standup">Stand-up</string>
-    <string name="sub_lectura">Lectura</string>
-    <string name="sub_musica_vivo">Música en vivo</string>
+    <string name="sub_cine">Cine</string>
+    <string name="sub_danza">Danza</string>
+    <string name="sub_opera">Ópera</string>
+    <string name="sub_circo">Circo</string>
+    <string name="sub_literatura">Literatura</string>
+    <string name="sub_poesia">Poesía</string>
+
+    <!-- SUBCATEGORIES: MUSICA -->
+    <string name="sub_concierto">Concierto</string>
+    <string name="sub_festival">Festival</string>
+    <string name="sub_tocata">Tocata</string>
+    <string name="sub_dj">DJ</string>
+    <string name="sub_karaoke">Karaoke</string>
+    <string name="sub_orquesta">Orquesta</string>
+    <string name="sub_jazz">Jazz</string>
+    <string name="sub_rock">Rock</string>
+    <string name="sub_electronica">Electrónica</string>
+    <string name="sub_cumbia">Cumbia</string>
+    <string name="sub_folclor">Folclor</string>
+
+    <!-- SUBCATEGORIES: ARTE -->
+    <string name="sub_exposicion">Exposición</string>
+    <string name="sub_galeria">Galería</string>
+    <string name="sub_museo">Museo</string>
+    <string name="sub_pintura">Pintura</string>
+    <string name="sub_escultura">Escultura</string>
+    <string name="sub_fotografia">Fotografía</string>
+    <string name="sub_instalacion">Instalación</string>
+    <string name="sub_performance">Performance</string>
+    <string name="sub_artesania">Artesanía</string>
+    <string name="sub_diseno">Diseño</string>
 
     <!-- SUBCATEGORIES: EDUCATIVO -->
     <string name="sub_taller">Taller</string>
     <string name="sub_curso">Curso</string>
-    <string name="sub_idiomas">Idiomas</string>
-    <string name="sub_estudio">Estudio</string>
-    <string name="sub_hackathon">Hackathon</string>
     <string name="sub_charla">Charla</string>
     <string name="sub_tutoria">Tutoría</string>
+    <string name="sub_estudio">Estudio</string>
+    <string name="sub_idiomas">Idiomas</string>
+    <string name="sub_clases">Clases</string>
+
+    <!-- SUBCATEGORIES: TECNOLOGIA -->
+    <string name="sub_hackathon">Hackathon</string>
+    <string name="sub_programacion">Programación</string>
+    <string name="sub_startup">Startup</string>
+    <string name="sub_ia">Inteligencia Artificial</string>
+    <string name="sub_ciberseguridad">Ciberseguridad</string>
+    <string name="sub_blockchain">Blockchain</string>
+    <string name="sub_data_science">Data Science</string>
+    <string name="sub_robotica">Robótica</string>
 
     <!-- SUBCATEGORIES: JUEGOS -->
     <string name="sub_videojuegos">Videojuegos</string>
@@ -540,6 +597,24 @@
     <string name="sub_cata">Cata</string>
     <string name="sub_cocina">Cocina</string>
 
+    <!-- SUBCATEGORIES: FERIA -->
+    <string name="sub_feria_gastronomica">Feria gastronómica</string>
+    <string name="sub_feria_artesanal">Feria artesanal</string>
+    <string name="sub_feria_emprendedores">Feria de emprendedores</string>
+    <string name="sub_feria_libro">Feria del libro</string>
+    <string name="sub_feria_vinilos">Feria de vinilos</string>
+    <string name="sub_feria_pulgas">Feria de pulgas</string>
+    <string name="sub_expo">Expo</string>
+
+    <!-- SUBCATEGORIES: BIENESTAR -->
+    <string name="sub_meditacion">Meditación</string>
+    <string name="sub_spiritual">Spiritual</string>
+    <string name="sub_salud_mental">Salud mental</string>
+    <string name="sub_masajes">Masajes</string>
+    <string name="sub_retiro">Retiro</string>
+    <string name="sub_mindfulness">Mindfulness</string>
+    <string name="sub_cuidado_personal">Cuidado personal</string>
+
     <!-- SUBCATEGORIES: AIRE LIBRE -->
     <string name="sub_parque">Parque</string>
     <string name="sub_playa">Playa</string>
@@ -548,6 +623,8 @@
     <string name="sub_picnic">Picnic</string>
     <string name="sub_caminata">Caminata</string>
     <string name="sub_escalada">Escalada</string>
+    <string name="sub_surf">Surf</string>
+    <string name="sub_buceo">Buceo</string>
 
     <!-- DATE FILTERS -->
     <string name="date_filter_all">Cualquier fecha</string>
@@ -558,10 +635,22 @@
     <!-- RATING BADGES -->
     <string name="badge_perfect_attendee">Asistente Perfecto</string>
     <string name="badge_new_user">Nuevo Usuario</string>
-    <string name="badge_top_banana">Top Panorama</string>
+    <string name="badge_top_panorama">Top Panorama</string>
     <string name="badge_reliable">Confiable</string>
     <string name="badge_good">Bueno</string>
-    <string name="badge_developing">En Desarrollo</string>
+    <string name="badge_novice">Novato</string>
+    <string name="badge_caution">Precaución</string>
+
+    <string name="rating_badge_perfect">🏆 Perfecto</string>
+    <string name="rating_badge_reliable">🍌 Confiable</string>
+    <string name="rating_badge_good">⭐ Bueno</string>
+    <string name="rating_badge_ok">👍 OK</string>
+    <string name="rating_badge_new">🌱 Nuevo</string>
+    <string name="rating_badge_caution">⚠️ Precaución</string>
+    <string name="rating_badge_streak">🍌💫 Leyenda</string>
+
+    <string name="rating_tooltip_average">Promedio: %1$s</string>
+    <string name="rating_tooltip_count">%1$d valoraciones</string>
 
     <!-- NOTIFICATION TEMPLATES -->
     <string name="notif_new_event_title">Nuevo evento en %1$s</string>
@@ -599,5 +688,93 @@
     <string name="theme_dark">Oscuro 🌑</string>
     <string name="theme_light">Claro ☀️</string>
     <string name="theme_dynamic">Dinámico 🎨</string>
+
+    <!-- SEARCH GUIDE -->
+    <string name="search_guide_title">Búsqueda Inteligente</string>
+    <string name="search_guide_body">• Busca eventos por título, descripción o ubicación\n• Busca otros usuarios por nickname\n• Filtra por tipo de evento: Fiesta, Deporte, Cultura...\n• Los resultados aparecen mientras escribes</string>
+    <string name="search_guide_got_it">Entendido</string>
+
+    <!-- BLOCKED USERS -->
+    <string name="blocked_users_title">Usuarios Bloqueados</string>
+    <string name="blocked_users_empty">No tienes usuarios bloqueados</string>
+    <string name="blocked_users_status">Bloqueado</string>
+    <string name="blocked_users_unblock">Desbloquear</string>
+    <string name="blocked_users_unblock_dialog_title">Desbloquear usuario</string>
+    <string name="blocked_users_unblock_dialog_body">¿Quieres desbloquear a %1$s? Podrás ver su contenido y mensajes nuevamente.</string>
+
+    <!-- SETTINGS -->
+    <string name="settings_account_personalization">Cuenta y Personalización</string>
+    <string name="settings_location_title">Ubicación</string>
+    <string name="settings_fetching_coordinates">Buscando coordenadas...</string>
+    <string name="settings_please_wait">Por favor espera...</string>
+    <string name="settings_tap_change_city">Toca para cambiar tu ciudad</string>
+    <string name="settings_location_detect_error">No se pudo detectar la ubicación.</string>
+    <string name="settings_use_current_location">📍 Usar ubicación actual</string>
+    <string name="settings_coordinates_error">Error al obtener coordenadas</string>
+    <string name="settings_push_active">Push activo</string>
+    <string name="settings_push_disconnected">Push desconectado</string>
+    <string name="settings_email_not_verified">Tu correo no está verificado</string>
+    <string name="settings_manage_blocked">Gestionar tu lista de bloqueados</string>
+    <string name="settings_privacy">Privacidad</string>
+    <string name="settings_show_profile_suggestions">Mostrar perfil en sugerencias</string>
+    <string name="settings_show_profile_suggestions_desc">Al desactivar, no aparecerás en sugerencias de otros ni podrás ver sugerencias de amistad</string>
+    <string name="settings_invite_code">Código de Invitación</string>
+    <string name="settings_invite_code_question">¿Tienes un código exclusivo?</string>
+    <string name="settings_invite_code_placeholder">Ej: FOUNDER-XXXX</string>
+    <string name="settings_invite_code_success">¡Código canjeado exitosamente!</string>
+    <string name="settings_invite_code_error">Error al canjear el código.</string>
+    <string name="settings_connection_error">Error de conexión. Inténtalo de nuevo.</string>
+    <string name="settings_verifying">Verificando...</string>
+    <string name="settings_redeem_code">🎟️ Canjear Código</string>
+    <string name="settings_admin_panel">Panel de Administración</string>
+    <string name="settings_admin_manage">Gestionar Reportes &amp; Usuarios</string>
+    <string name="settings_admin_restricted">Zona restringida para admins</string>
+    <string name="settings_others">Otros</string>
+    <string name="settings_password_updated">✅ Contraseña actualizada</string>
+    <string name="settings_current_password">Contraseña actual</string>
+    <string name="settings_new_password">Nueva contraseña</string>
+    <string name="settings_confirm_password">Confirmar nueva contraseña</string>
+    <string name="settings_passwords_mismatch">Las contraseñas no coinciden</string>
+    <string name="settings_complete_fields">Completa todos los campos</string>
+    <string name="settings_unknown_error">Error desconocido</string>
+    <string name="settings_saving">Guardando...</string>
+    <string name="settings_retention_days">%1$d días</string>
+
+    <!-- LOCATION / RADIUS -->
+    <string name="common_got_it">Entendido</string>
+    <string name="common_collapse">Colapsar</string>
+    <string name="common_expand">Expandir</string>
+    <string name="map_legend_title">Categorías</string>
+    <string name="location_indicator_radius">🌍 Mostrando eventos en radio de %1$d km</string>
+    <string name="location_indicator_global">Eventos globales — Activa GPS para filtrar por cercanía</string>
+    <string name="location_adjust_radius">Ajustar radio</string>
+    <string name="location_explore_title">Explora tu zona</string>
+    <string name="location_prompt_body">Activa el GPS o selecciona una ciudad en tu perfil para ver eventos cerca de ti.</string>
+    <string name="location_enable_gps">Habilitar GPS</string>
+    <string name="common_go_to_profile">Ir al Perfil</string>
+    <string name="radius_min_label">1 km</string>
+    <string name="radius_max_label">100 km</string>
+    <string name="success_joined_event">¡Te has unido al evento!</string>
+    <string name="profile_identity_verified">Identidad verificada</string>
+
+    <!-- RANKING -->
+    <string name="ranking_tab_most_active">🏆 Más Activos</string>
+    <string name="ranking_tab_best_rated">⭐ Mejor Calificados</string>
+    <string name="ranking_title">Ranking Global</string>
+    <string name="ranking_empty">Aún no hay suficientes datos para el ranking.</string>
+    <string name="ranking_avatar_desc">Avatar de %1$s</string>
+    <string name="ranking_pts">pts</string>
+    <string name="ranking_guide_title">Ranking de Usuarios</string>
+    <string name="ranking_guide_body">• Los usuarios aparecen ordenados por puntuación\n• Asiste a eventos y recibe calificaciones para subir\n• Sé un Top Panorama y destaca en tu comuna\n• Tu reputación abre más oportunidades</string>
+    <string name="common_star">Estrella</string>
+    <string name="notif_rating_title_fallback">¡Nueva calificación! ⭐</string>
+    <string name="notif_rating_reminder_fallback">¡Evento finalizado! ⭐</string>
+
+    <!-- INTEREST SELECTION -->
+    <string name="interest_title">Elige tus intereses</string>
+    <string name="interest_subtitle">Selecciona al menos 5 categorías para recibir notificaciones de eventos que te interesen</string>
+    <string name="interest_min_error">Selecciona al menos %d categorías</string>
+    <string name="interest_selected_count">%d seleccionadas</string>
+    <string name="interest_continue">Continuar</string>
 
 </resources>

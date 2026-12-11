@@ -1,20 +1,19 @@
 package com.eventos.banana.util
 
+import java.time.Instant
+import java.time.LocalDate
+import java.time.Period
+import java.time.ZoneOffset
 import java.util.Calendar
 
 object AgeCalculator {
-    
-    /**
-     * Calcula la edad a partir de una fecha de nacimiento (timestamp)
-     * @param birthDateMillis Timestamp en milisegundos de la fecha de nacimiento
-     * @return Edad en años completos
-     */
+
     fun calculateAge(birthDateMillis: Long): Int {
-        val birthDate = java.time.Instant.ofEpochMilli(birthDateMillis)
-            .atZone(java.time.ZoneOffset.UTC)
+        val birthDate = Instant.ofEpochMilli(birthDateMillis)
+            .atZone(ZoneOffset.UTC)
             .toLocalDate()
-        val today = java.time.LocalDate.now()
-        return java.time.Period.between(birthDate, today).years
+        val today = LocalDate.now()
+        return Period.between(birthDate, today).years
     }
     
     /**

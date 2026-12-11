@@ -404,9 +404,37 @@ export async function tryScrapeUrl(url: string): Promise<{ title?: string; descr
   const html = await fetchWithTimeout(url, 8000);
   if (!html) return {};
   const $ = cheerio.load(html);
+
+  let description = $('meta[property="og:description"]').attr("content") || undefined;
+
+  if (!description || description.length < 80) {
+    const jsonldScripts = $('script[type="application/ld+json"]').toArray();
+    for (const el of jsonldScripts) {
+      try {
+        const parsed = JSON.parse($(el).text());
+        const items = parsed["@graph"] || [parsed];
+        for (const item of items) {
+          if (item["@type"] === "Event" && item.description) {
+            description = item.description;
+            break;
+          }
+        }
+      } catch { /* skip */ }
+      if (description && description.length >= 80) break;
+    }
+  }
+
+  if (!description || description.length < 80) {
+    const bodyText = $("body").text().replace(/\s+/g, " ").trim();
+    const lines = bodyText.split(/[.\n]/).filter(l => l.trim().length > 60);
+    if (lines.length > 0) {
+      description = lines.slice(0, 3).join(". ").trim();
+    }
+  }
+
   return {
     title: $('meta[property="og:title"]').attr("content") || $("title").first().text().trim() || undefined,
-    description: $('meta[property="og:description"]').attr("content") || undefined,
+    description,
     imageUrl: $('meta[property="og:image"]').attr("content") || undefined,
   };
 }

@@ -1,11 +1,12 @@
 package com.eventos.banana.ui.search
 
-import androidx.hilt.navigation.compose.hiltViewModel
-
+import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -14,22 +15,23 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import com.eventos.banana.ui.util.*
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
+import coil.compose.AsyncImage
 import com.eventos.banana.domain.model.Event
+import com.eventos.banana.domain.model.EventListUiState
 import com.eventos.banana.domain.model.EventType
 import com.eventos.banana.domain.model.UserProfile
 import com.eventos.banana.ui.event.EventListViewModel
 import com.eventos.banana.ui.profile.UserViewModel
-import androidx.lifecycle.viewmodel.compose.viewModel
-import coil.compose.AsyncImage
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import kotlinx.coroutines.launch
+import com.eventos.banana.ui.util.*
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -52,8 +54,8 @@ fun UnifiedSearchScreen(
         }
     }
 
-    val sharedPrefs = androidx.compose.ui.platform.LocalContext.current
-        .getSharedPreferences("banana_prefs", android.content.Context.MODE_PRIVATE)
+    val sharedPrefs = LocalContext.current
+        .getSharedPreferences("banana_prefs", Context.MODE_PRIVATE)
     val hasSeenSearchGuide = remember { mutableStateOf(
         sharedPrefs.getBoolean("search_guide_seen", false)
     ) }
@@ -75,8 +77,8 @@ fun UnifiedSearchScreen(
                         colors = TextFieldDefaults.colors(
                             focusedContainerColor = MaterialTheme.colorScheme.surface,
                             unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                            focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                            unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent
                         ),
                         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                         trailingIcon = {
@@ -130,7 +132,7 @@ fun UnifiedSearchScreen(
         }
     }
 
-    // Show guide overlay on first visit (DESPUÃ‰S del Scaffold)
+    // Show guide overlay on first visit (DESPUÉS del Scaffold)
     if (!hasSeenSearchGuide.value) {
         SearchGuideOverlay(
             onDismiss = {
@@ -153,8 +155,8 @@ fun EventsSearchTab(
     
     // Simple filter logic for demonstration (in real app, use Firestore queries)
     val filteredEvents = remember(uiState, query, selectedEventType) {
-        if (uiState is com.eventos.banana.domain.model.EventListUiState.Success) {
-            (uiState as com.eventos.banana.domain.model.EventListUiState.Success).events.filter { event ->
+        if (uiState is EventListUiState.Success) {
+            (uiState as EventListUiState.Success).events.filter { event ->
                 val matchesQuery = query.isBlank() || 
                     event.title.contains(query, ignoreCase = true) ||
                     event.description.contains(query, ignoreCase = true) ||
@@ -217,7 +219,7 @@ fun EventSearchCard(event: Event, onClick: (String) -> Unit) {
                     contentDescription = null,
                     modifier = Modifier
                         .size(60.dp)
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)),
+                        .clip(RoundedCornerShape(8.dp)),
                     contentScale = ContentScale.Crop
                 )
                 Spacer(Modifier.width(16.dp))
@@ -239,7 +241,6 @@ fun UsersSearchTab(
     onUserClick: (String) -> Unit
 ) {
     var users by remember { mutableStateOf<List<UserProfile>>(emptyList()) }
-    val scope = rememberCoroutineScope()
     
     // Debounce search or immediate for demo
     LaunchedEffect(query) {

@@ -4,7 +4,7 @@ import android.content.Context
 import android.location.Location
 import com.eventos.banana.domain.model.Event
 import kotlin.math.roundToInt
-import android.util.Log
+import com.eventos.banana.core.logging.AppLogger
 
 /**
  * Manager para verificar si el usuario está físicamente en el evento
@@ -15,8 +15,7 @@ class EventGeofenceManager(private val context: Context) {
     private val locationHelper = LocationHelper(context)
     
     companion object {
-        private const val TAG = "EventGeofenceManager"
-        private const val MAX_DISTANCE_METERS = 100 // Radio de 100 metros
+        private const val MAX_DISTANCE_METERS = 100
     }
 
     /**
@@ -37,18 +36,16 @@ class EventGeofenceManager(private val context: Context) {
         val eventLng = event.exactLongitude
         
         if (eventLat == null || eventLng == null) {
-            Log.w(TAG, "Event does not have exact location")
+            AppLogger.w("Event does not have exact location")
             return null
         }
 
-        // Obtener ubicación actual
         val userLocation = locationHelper.getCurrentLocation()
         if (userLocation == null) {
-            Log.w(TAG, "Could not get user location")
+            AppLogger.w("Could not get user location")
             return null
         }
 
-        // Calcular distancia
         val results = FloatArray(1)
         Location.distanceBetween(
             userLocation.latitude,
@@ -59,7 +56,7 @@ class EventGeofenceManager(private val context: Context) {
         )
 
         val distance = results[0].roundToInt()
-        Log.d(TAG, "Distance calculated: $distance meters")
+        AppLogger.d("Distance calculated: %d meters", distance)
         return distance
     }
 }

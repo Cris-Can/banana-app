@@ -33,7 +33,9 @@ data class BottomNavItem(
 fun BottomNavBar(
     navController: NavController,
     currentRoute: String?,
-    sessionViewModel: SessionViewModel? = null
+    sessionViewModel: SessionViewModel? = null,
+    onExplorarReselect: () -> Unit = {},
+    onMensajesReselect: () -> Unit = {}
 ) {
     // A more advanced implementation could read unread counts from SessionViewModel
     val unreadCount = 0
@@ -84,8 +86,11 @@ fun BottomNavBar(
                             launchSingleTop = true
                             restoreState = true
                         }
+                    } else if (item.route == Screen.Home.route) {
+                        onExplorarReselect()
+                    } else if (item.route == Screen.Conversations.route) {
+                        onMensajesReselect()
                     } else {
-                        // Reselecting the same tab pops to the root of that tab
                         navController.popBackStack(item.route, inclusive = false)
                     }
                 },

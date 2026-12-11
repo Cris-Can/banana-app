@@ -1,5 +1,6 @@
 package com.eventos.banana.domain.usecase.event
 
+import com.eventos.banana.core.logging.AppLogger
 import com.eventos.banana.data.repository.EventRepository
 import com.eventos.banana.data.repository.UserRepository
 import com.eventos.banana.data.repository.SubscriptionRepository
@@ -10,8 +11,8 @@ import javax.inject.Inject
 import kotlin.random.Random
 
 /**
- * UseCase para orquestar la creación de un nuevo evento.
- * Maneja validación de suscripción, geohashes y estadísticas.
+ * UseCase para orquestar la creaci�n de un nuevo evento.
+ * Maneja validaci�n de suscripci�n, geohashes y estad�sticas.
  */
 class CreateEventUseCase @Inject constructor(
     private val eventRepository: EventRepository,
@@ -20,9 +21,12 @@ class CreateEventUseCase @Inject constructor(
 ) {
     suspend operator fun invoke(event: Event, imageBytes: ByteArray? = null, searchRadiusKm: Int = AppConstants.DEFAULT_SEARCH_RADIUS_KM): Result<Unit> {
         return try {
-            // 1. Validar Límites (Suscripción)
+            // 1. Validar L�mites (Suscripci�n)
             val canCreate = subscriptionRepository.canCreateEvent(event.creatorId)
-            if (canCreate.isFailure || !canCreate.getOrDefault(false)) {
+            if (canCreate.isFailure) {
+                return Result.failure(Exception("NETWORK_ERROR"))
+            }
+            if (!canCreate.getOrDefault(false)) {
                 return Result.failure(Exception("LIMIT_REACHED"))
             }
 
@@ -34,7 +38,7 @@ class CreateEventUseCase @Inject constructor(
                 }
             }
 
-            // 1.5 Validar Ubicación
+            // 1.5 Validar Ubicaci�n
             val exactLat = event.exactLatitude ?: event.latitude
             val exactLng = event.exactLongitude ?: event.longitude
 
@@ -42,13 +46,13 @@ class CreateEventUseCase @Inject constructor(
                 return Result.failure(Exception("LOCATION_REQUIRED"))
             }
 
-            // 2. Ofuscación de Ubicación (Seguridad Física)
+            // 2. Ofuscaci�n de Ubicaci�n (Seguridad F�sica)
             
             // Generate Fuzzed coordinates (approx 2.5km - 3.5km offset)
             // 1 degree lat/lng ~= 111km. 0.03 ~= 3.3km
             val eventWithFuzzedLocation = if (exactLat != null && exactLng != null) {
-                // Si el evento es PÚBLICO, no ofuscamos en los campos principales (o usamos los mismos exactos)
-                // Pero por diseño, los campos 'latitude'/'longitude' son los que se ven en el mapa feed
+                // Si el evento es P�BLICO, no ofuscamos en los campos principales (o usamos los mismos exactos)
+                // Pero por dise�o, los campos 'latitude'/'longitude' son los que se ven en el mapa feed
                 // y 'exactLatitude'/'exactLongitude' son los reales.
                 
                 if (event.isPublic) {
@@ -81,30 +85,30 @@ class CreateEventUseCase @Inject constructor(
                 event
             }
 
-            // 3. Generar Geohash (Precisión 9 para almacenamiento)
+            // 3. Generar Geohash (Precisi�n 9 para almacenamiento)
             val eventWithGeohash = if (eventWithFuzzedLocation.latitude != null && eventWithFuzzedLocation.longitude != null) {
                 val precision = GeohashUtils.getPrecisionForRadius(searchRadiusKm)
                 val hash = GeohashUtils.encode(eventWithFuzzedLocation.latitude, eventWithFuzzedLocation.longitude, precision)
-                android.util.Log.d("BANANA_DEBUG", "Creando evento: lat=${eventWithFuzzedLocation.latitude}, lng=${eventWithFuzzedLocation.longitude}, precision=$precision, geohash=$hash")
+                AppLogger.d("Creando evento: lat=${eventWithFuzzedLocation.latitude}, lng=${eventWithFuzzedLocation.longitude}, precision=$precision, geohash=$hash")
                 eventWithFuzzedLocation.copy(geohash = hash)
             } else {
-                android.util.Log.e("BANANA_DEBUG", "Creando evento SIN coordenadas")
+                AppLogger.e("Creando evento SIN coordenadas")
                 eventWithFuzzedLocation
             }
 
-            // 4. Crear el evento a través del repositorio
+            // 4. Crear el evento a trav�s del repositorio
             val result = eventRepository.createEvent(eventWithGeohash, imageBytes)
             
             if (result.isSuccess) {
-                // 4. Incrementar estadísticas de vida post-creación exitosa 
-                // (eventsCreatedInCycle se incrementa automáticamente vía Cloud Functions)
+                // 4. Incrementar estad�sticas de vida post-creaci�n exitosa 
+                // (eventsCreatedInCycle se incrementa autom�ticamente v�a Cloud Functions)
                 userRepository.incrementEventsCreatedLifetime(event.creatorId)
                 Result.success(Unit)
             } else {
                 result
             }
         } catch (e: Exception) {
-            android.util.Log.e("CreateEventUseCase", "Error orchestrating event creation", e)
+            AppLogger.e(e, "CreateEventUseCase: Error orchestrating event creation")
             Result.failure(e)
         }
     }

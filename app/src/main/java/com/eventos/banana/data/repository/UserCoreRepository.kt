@@ -9,6 +9,7 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
 class UserCoreRepository @Inject constructor(
@@ -54,6 +55,7 @@ class UserCoreRepository @Inject constructor(
                 allUsers.addAll(chunkUsers)
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             android.util.Log.e("UserCoreRepository", "Error batch fetching users", e)
         }
         return allUsers
@@ -65,12 +67,20 @@ class UserCoreRepository @Inject constructor(
 
     fun observeUserProfile(uid: String): Flow<UserProfile> = callbackFlow {
         val registration = users.document(uid).addSnapshotListener { snapshot, error ->
-            if (error != null || snapshot == null || !snapshot.exists()) {
+            if (error != null) {
                 close(error)
                 return@addSnapshotListener
             }
+            if (snapshot == null || !snapshot.exists()) {
+                android.util.Log.w("UserCoreRepository", "Profile document not found for uid=$uid, waiting for creation...")
+                return@addSnapshotListener
+            }
             val profile = snapshot.toObject(UserProfileDto::class.java)?.toDomain()?.copy(uid = uid)
-            if (profile != null) trySend(profile)
+            if (profile != null) {
+                trySend(profile)
+            } else {
+                android.util.Log.e("UserCoreRepository", "Failed to deserialize profile for uid=$uid, raw data: ${snapshot.data?.keys}")
+            }
         }
         awaitClose { registration.remove() }
     }
@@ -100,15 +110,27 @@ class UserCoreRepository @Inject constructor(
         users.document(uid).update(mapOf("aboutMe" to aboutMe, "interests" to interests)).await()
     }
 
+    suspend fun updateNotificationsReady(uid: String, ready: Boolean) {
+        users.document(uid).update("notificationsReady", ready).await()
+    }
+
     suspend fun updateAppTheme(uid: String, theme: String) {
         users.document(uid).update("appTheme", theme).await()
+    }
+
+    suspend fun updateProfileVisibility(uid: String, visible: Boolean) {
+        users.document(uid).update("isProfileVisible", visible).await()
+    }
+
+    suspend fun updateNotificationRetentionDays(uid: String, days: Int) {
+        users.document(uid).update("notificationRetentionDays", days).await()
     }
 
     suspend fun searchUsers(query: String): List<UserProfile> {
         if (query.isBlank()) return emptyList()
         return try {
             val snapshot = users.orderBy("nickname").startAt(query).endAt(query + "\uf8ff").limit(20).get().await()
-            snapshot.documents.mapNotNull { doc -> doc.toObject(UserProfileDto::class.java)?.toDomain()?.copy(uid = doc.id) }
+            snapshot.documents.mapNotNull { doc -> doc.toObject(UserProfileDto::class.java)?.toDomain()?.copy(uid = doc.id) }.filter { !it.isShadowBanned() && it.isProfileVisible }
         } catch (e: Exception) {
             emptyList()
         }
@@ -116,7 +138,9 @@ class UserCoreRepository @Inject constructor(
 
     suspend fun getUsersByRegion(region: String, excludeUid: String): List<UserProfile> {
         return try {
-            val snapshot = users.whereEqualTo("region", region).limit(50).get().await()
+            val snapshot = users.whereEqualTo("region", region)
+                .whereEqualTo("isProfileVisible", true)
+                .limit(50).get().await()
             snapshot.documents.mapNotNull { doc -> doc.toObject(UserProfileDto::class.java)?.toDomain()?.copy(uid = doc.id) }.filter { it.uid != excludeUid }
         } catch (e: Exception) {
             emptyList()
@@ -125,7 +149,9 @@ class UserCoreRepository @Inject constructor(
 
     suspend fun getUsersByCommune(commune: String, excludeUid: String): List<UserProfile> {
         return try {
-            val snapshot = users.whereEqualTo("commune", commune).limit(50).get().await()
+            val snapshot = users.whereEqualTo("commune", commune)
+                .whereEqualTo("isProfileVisible", true)
+                .limit(50).get().await()
             snapshot.documents.mapNotNull { doc -> doc.toObject(UserProfileDto::class.java)?.toDomain()?.copy(uid = doc.id) }.filter { it.uid != excludeUid }
         } catch (e: Exception) {
             emptyList()
@@ -149,7 +175,7 @@ class UserCoreRepository @Inject constructor(
             
             snapshot.documents.mapNotNull { doc -> 
                 doc.toObject(UserProfileDto::class.java)?.toDomain()?.copy(uid = doc.id) 
-            }.filter { it.uid != excludeUid }
+            }.filter { it.uid != excludeUid && it.isProfileVisible }
         } catch (e: Exception) {
             android.util.Log.e("UserCoreRepository", "Error en búsqueda por proximidad", e)
             emptyList()
@@ -187,6 +213,24 @@ class UserCoreRepository @Inject constructor(
                 }
                 val requesterIds = snapshot?.documents?.mapNotNull { it.getString("senderId") } ?: emptyList()
                 trySend(requesterIds)
+            }
+        awaitClose { registration.remove() }
+    }
+
+    /**
+     * Observa la colección friend_requests (V2) para obtener solicitudes enviadas pendientes.
+     */
+    fun observeActualFriendRequestsSent(uid: String): Flow<List<String>> = callbackFlow {
+        val registration = firestore.collection("friend_requests")
+            .whereEqualTo("senderId", uid)
+            .whereEqualTo("status", "pending")
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    android.util.Log.e("UserCoreRepository", "Error observando sent requests V2", error)
+                    return@addSnapshotListener
+                }
+                val targetIds = snapshot?.documents?.mapNotNull { it.getString("receiverId") } ?: emptyList()
+                trySend(targetIds)
             }
         awaitClose { registration.remove() }
     }

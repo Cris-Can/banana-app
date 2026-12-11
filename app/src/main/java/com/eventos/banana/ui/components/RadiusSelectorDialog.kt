@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.eventos.banana.R
 import kotlin.math.roundToInt
 
 @Composable
@@ -22,7 +23,7 @@ fun RadiusSelectorDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                stringResource(com.eventos.banana.R.string.radius_title),
+                stringResource(R.string.radius_title),
                 style = MaterialTheme.typography.titleLarge
             )
         },
@@ -39,7 +40,7 @@ fun RadiusSelectorDialog(
                 )
                 
                 Text(
-                    text = stringResource(com.eventos.banana.R.string.radius_description),
+                    text = stringResource(R.string.radius_description),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -56,8 +57,8 @@ fun RadiusSelectorDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("1 km", style = MaterialTheme.typography.labelSmall)
-                    Text("100 km", style = MaterialTheme.typography.labelSmall)
+                    Text(stringResource(R.string.radius_min_label), style = MaterialTheme.typography.labelSmall)
+                    Text(stringResource(R.string.radius_max_label), style = MaterialTheme.typography.labelSmall)
                 }
             }
         },
@@ -68,12 +69,12 @@ fun RadiusSelectorDialog(
                     onDismiss()
                 }
             ) {
-                Text(stringResource(com.eventos.banana.R.string.radius_apply))
+                Text(stringResource(R.string.radius_apply))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(com.eventos.banana.R.string.common_cancel))
+                Text(stringResource(R.string.common_cancel))
             }
         }
     )

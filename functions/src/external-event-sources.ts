@@ -5,17 +5,21 @@ import { sanitizeHtml } from "./external-event-extractors";
 import { ScrapedEvent } from "./external-event-scraper";
 
 const CATEGORY_TO_EVENT_TYPE: Record<string, string> = {
-  "CONCIERTO": "CULTURAL",
-  "FESTIVAL": "CULTURAL",
+  "CONCIERTO": "MUSICA",
+  "FESTIVAL": "MUSICA",
   "TEATRO": "CULTURAL",
   "CINE": "CULTURAL",
-  "MUSICA": "CULTURAL",
-  "ARTE": "CULTURAL",
+  "MUSICA": "MUSICA",
+  "ARTE": "ARTE",
   "CHARLA": "EDUCATIVO",
   "TALLER": "EDUCATIVO",
   "DEPORTE": "DEPORTES",
-  "FERIA": "SOCIAL",
+  "FERIA": "FERIA",
   "GASTRONOMIA": "GASTRONOMIA",
+  "EXPO": "FERIA",
+  "BIENESTAR": "BIENESTAR",
+  "TECNOLOGIA": "TECNOLOGIA",
+  "HACKATHON": "TECNOLOGIA",
 };
 
 const db = admin.firestore();
@@ -76,6 +80,11 @@ async function ensureBotUser(): Promise<void> {
 }
 
 async function requireAdmin(uid: string): Promise<void> {
+  // Check Custom Claims first (fast, no TOCTOU)
+  const userRecord = await admin.auth().getUser(uid);
+  if (userRecord.customClaims?.admin === true) return;
+
+  // Fallback: check Firestore field (backward compatibility)
   const doc = await db.collection("users").doc(uid).get();
   if (!doc.exists || doc.data()?.admin !== true) {
     throw new HttpsError("permission-denied", "Solo administradores.");

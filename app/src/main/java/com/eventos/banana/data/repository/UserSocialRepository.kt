@@ -8,9 +8,11 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.tasks.await
-import timber.log.Timber
+import com.eventos.banana.core.logging.AppLogger
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class UserSocialRepository @Inject constructor(
     private val firestore: FirebaseFirestore,
     private val functions: com.google.firebase.functions.FirebaseFunctions,
@@ -38,18 +40,22 @@ class UserSocialRepository @Inject constructor(
         return safeFunctionCall("rejectFriendRequestV2", mapOf("requesterUid" to requesterUid))
     }
 
+    suspend fun cancelFriendRequest(targetUid: String): Result<Unit> {
+        return safeFunctionCall("cancelFriendRequestV2", mapOf("targetUid" to targetUid))
+    }
+
     suspend fun removeFriend(friendUid: String): Result<Unit> {
         return safeFunctionCall("removeFriendV2", mapOf("friendUid" to friendUid))
     }
 
     private suspend fun safeFunctionCall(functionName: String, data: Map<String, Any>): Result<Unit> {
         return try {
-            Timber.d("[FRIEND_REP] Ejecutando $functionName con payload: $data")
+            AppLogger.d("[FRIEND_REP] Ejecutando $functionName con payload: $data")
             functions.getHttpsCallable(functionName).call(data).await()
-            Timber.d("[FRIEND_REP] $functionName exitoso.")
+            AppLogger.d("[FRIEND_REP] $functionName exitoso.")
             Result.success(Unit)
         } catch (e: Exception) {
-            Timber.e(e, "[FRIEND_REP] Error en $functionName")
+            AppLogger.e(e, "[FRIEND_REP] Error en $functionName")
             Result.failure(e)
         }
     }
@@ -57,6 +63,23 @@ class UserSocialRepository @Inject constructor(
     // =====================================================
     // 💾 SAVED EVENTS
     // =====================================================
+    suspend fun repairGhostCounters(): Result<RepairCountersResult> {
+        return try {
+            AppLogger.d("[FRIEND_REP] Ejecutando repairGhostCounters")
+            val result = functions.getHttpsCallable("repairGhostCounters").call().await()
+            val data = result.data as? Map<String, Any> ?: return Result.success(RepairCountersResult(0, 0, 0))
+            AppLogger.d("[FRIEND_REP] repairGhostCounters exitoso: $data")
+            Result.success(RepairCountersResult(
+                usuariosProcesados = (data["usuariosProcesados"] as? Number)?.toInt() ?: 0,
+                totalFriendships = (data["totalFriendships"] as? Number)?.toInt() ?: 0,
+                totalPendingRequests = (data["totalPendingRequests"] as? Number)?.toInt() ?: 0
+            ))
+        } catch (e: Exception) {
+            AppLogger.e(e, "[FRIEND_REP] Error en repairGhostCounters")
+            Result.failure(e)
+        }
+    }
+
     suspend fun toggleEventSaved(uid: String, eventId: String, isSaved: Boolean) {
         val update = if (isSaved) {
             FieldValue.arrayUnion(eventId)
@@ -78,11 +101,14 @@ class UserSocialRepository @Inject constructor(
         }
 
         return try {
-            val result = rateLimitManager.recordProfileView(targetUid)
-            if (result.success) {
+            val callData = hashMapOf("targetUid" to targetUid)
+            val result = functions.getHttpsCallable("recordProfileView").call(callData).await()
+            val responseData = result.data as? Map<*, *>
+            val success = responseData?.get("success") as? Boolean ?: false
+            if (success) {
                 Result.success(Unit)
             } else {
-                Result.failure(Exception(result.message ?: "Failed to record profile view"))
+                Result.failure(Exception(responseData?.get("message") as? String ?: "Failed to record profile view"))
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -133,4 +159,10 @@ class UserSocialRepository @Inject constructor(
 data class ProfileView(
     val visitorUid: String,
     val timestamp: Long
+)
+
+data class RepairCountersResult(
+    val usuariosProcesados: Int,
+    val totalFriendships: Int,
+    val totalPendingRequests: Int
 )

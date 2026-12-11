@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import com.eventos.banana.core.logging.AppLogger
 import java.io.ByteArrayOutputStream
 
 object ImageCompressor {
@@ -54,11 +55,10 @@ object ImageCompressor {
             
             bitmap.recycle() // Liberar memoria
             
-            android.util.Log.d("ImageCompressor", "Original: ${options.outWidth}x${options.outHeight}, Compressed: ${result.size / 1024} KB")
-            
+            AppLogger.d("Original: %dx%d, Compressed: %d KB", options.outWidth, options.outHeight, result.size / 1024)
             result
         } catch (e: Exception) {
-            android.util.Log.e("ImageCompressor", "Error compressing image from $uri", e)
+            AppLogger.e(e, "Error compressing image from %s", uri)
             null
         }
     }

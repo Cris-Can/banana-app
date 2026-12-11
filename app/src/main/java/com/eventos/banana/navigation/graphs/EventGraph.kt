@@ -20,6 +20,7 @@ import com.eventos.banana.ui.rating.*
 import com.eventos.banana.domain.model.ExactLocation
 import com.eventos.banana.domain.model.EventDetailUiState
 import com.eventos.banana.navigation.Screen
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 fun NavGraphBuilder.eventGraph(
@@ -139,7 +140,7 @@ fun NavGraphBuilder.eventGraph(
         EventDetailRoute(
             uiState = uiState,
             currentUserId = sessionViewModel.currentUserId(),
-            isEmailVerified = sessionViewModel.isEmailVerified,
+            isEmailVerified = sessionViewModel.isEmailVerified.value,
             initialTab = initialTab,
             sharedTransitionScope = sharedTransitionScope,
             animatedVisibilityScope = this,
@@ -197,7 +198,41 @@ fun NavGraphBuilder.eventGraph(
                     vm.watchAd(activity, sessionViewModel.currentUserId())
                 }
             },
-            onResetAdUnlockState = vm::resetAdUnlockState
+            onResetAdUnlockState = vm::resetAdUnlockState,
+            onEditEvent = { navController.navigate(Screen.EditEvent(eventId).route) },
+            onShareInBanana = { targetUserId ->
+                val currentUid = sessionViewModel.currentUserId()
+                if (currentUid != null) {
+                    kotlinx.coroutines.MainScope().launch {
+                        val eventTitle = (vm.uiState.value as? com.eventos.banana.domain.model.EventDetailUiState.Success)?.event?.title ?: ""
+                        vm.sendSharedEventNotification(eventId, eventTitle, targetUserId, currentUid)
+                    }
+                }
+            },
+            searchUsers = vm::searchUsers,
+            onInviteCollaborator = { targetUserId ->
+                val currentUid = sessionViewModel.currentUserId()
+                if (currentUid != null) {
+                    kotlinx.coroutines.MainScope().launch {
+                        val eventTitle = (vm.uiState.value as? com.eventos.banana.domain.model.EventDetailUiState.Success)?.event?.title ?: ""
+                        vm.sendCollaboratorInvite(eventId, eventTitle, targetUserId, currentUid)
+                    }
+                }
+            },
+            onAcceptCollaborator = {
+                val currentUid = sessionViewModel.currentUserId()
+                if (currentUid != null) {
+                    kotlinx.coroutines.MainScope().launch {
+                        val profile = vm.searchUsers(currentUid).firstOrNull()
+                        vm.acceptCollaboratorInvite(eventId, currentUid, profile?.nickname ?: "Usuario")
+                    }
+                }
+            },
+            onUpdateDescription = { newDesc ->
+                kotlinx.coroutines.MainScope().launch {
+                    vm.updateEventDescription(eventId, newDesc)
+                }
+            }
         )
     }
 
@@ -251,41 +286,44 @@ fun NavGraphBuilder.eventGraph(
             if (showAdDialog) {
                 androidx.compose.material3.AlertDialog(
                     onDismissRequest = { 
-                        if (adUnlockState !is com.eventos.banana.ui.event.EventDetailViewModel.UnlockState.LoadingAd) {
+                        if (adUnlockState !is UnlockState.LoadingAd) {
                             showAdDialog = false
                             vm.resetJoinSubmissionState()
                         }
                     },
                     title = {
                         when (adUnlockState) {
-                            is com.eventos.banana.ui.event.EventDetailViewModel.UnlockState.Unlocked -> androidx.compose.material3.Text("¡Desbloqueado! 🎉")
+                            is UnlockState.Unlocked -> androidx.compose.material3.Text("¡Desbloqueado! 🎉")
                             else -> androidx.compose.material3.Text("Límite de Solicitudes")
                         }
                     },
                     text = {
                         androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
                             when (val state = adUnlockState) {
-                                is com.eventos.banana.ui.event.EventDetailViewModel.UnlockState.Idle -> {
+                                is UnlockState.Idle -> {
                                     androidx.compose.material3.Text("Has alcanzado tu límite gratuito. Puedes ver 2 anuncios para desbloquear 1 solicitud extra.")
                                 }
-                                is com.eventos.banana.ui.event.EventDetailViewModel.UnlockState.LoadingAd -> {
+                                is UnlockState.LoadingAd -> {
                                     androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                         androidx.compose.material3.CircularProgressIndicator(modifier = androidx.compose.ui.Modifier.size(24.dp), strokeWidth = 2.dp)
                                         androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.width(8.dp))
                                         androidx.compose.material3.Text("Cargando anuncio...")
                                     }
                                 }
-                                is com.eventos.banana.ui.event.EventDetailViewModel.UnlockState.Progress -> {
+                                is UnlockState.Progress -> {
                                     androidx.compose.material3.LinearProgressIndicator(
                                         progress = { state.watched.toFloat() / state.required.toFloat() },
                                         modifier = androidx.compose.ui.Modifier.fillMaxWidth().height(8.dp)
                                     )
                                     androidx.compose.material3.Text("Has visto ${state.watched} de ${state.required} anuncios. ¡Falta poco!")
                                 }
-                                is com.eventos.banana.ui.event.EventDetailViewModel.UnlockState.Unlocked -> {
+                                is UnlockState.Unlocked -> {
                                     androidx.compose.material3.Text("¡Ya tienes un cupo extra! Presiona Enviar otra vez.")
                                 }
-                                is com.eventos.banana.ui.event.EventDetailViewModel.UnlockState.Error -> {
+                                is UnlockState.AlreadyMaxed -> {
+                                    androidx.compose.material3.Text("Has alcanzado el límite de desbloqueos permitidos por este ciclo.")
+                                }
+                                is UnlockState.Error -> {
                                     androidx.compose.material3.Text("Hubo un problema: ${state.message}", color = androidx.compose.material3.MaterialTheme.colorScheme.error)
                                 }
                             }
@@ -293,7 +331,7 @@ fun NavGraphBuilder.eventGraph(
                     },
                     confirmButton = {
                         when (val state = adUnlockState) {
-                            is com.eventos.banana.ui.event.EventDetailViewModel.UnlockState.Unlocked -> {
+                            is UnlockState.Unlocked -> {
                                 androidx.compose.material3.Button(onClick = { 
                                     showAdDialog = false 
                                     vm.resetJoinSubmissionState()
@@ -301,20 +339,20 @@ fun NavGraphBuilder.eventGraph(
                                     androidx.compose.material3.Text("Continuar")
                                 }
                             }
-                            is com.eventos.banana.ui.event.EventDetailViewModel.UnlockState.LoadingAd -> { } 
+                            is UnlockState.LoadingAd -> { } 
                             else -> {
                                 androidx.compose.material3.Button(onClick = {
                                     if (activity != null) {
                                         vm.watchAd(activity, sessionViewModel.currentUserId())
                                     }
                                 }) {
-                                    androidx.compose.material3.Text(if (state is com.eventos.banana.ui.event.EventDetailViewModel.UnlockState.Progress) "Ver Siguiente" else "Ver Anuncio")
+                                    androidx.compose.material3.Text(if (state is UnlockState.Progress) "Ver Siguiente" else "Ver Anuncio")
                                 }
                             }
                         }
                     },
                     dismissButton = {
-                        if (adUnlockState !is com.eventos.banana.ui.event.EventDetailViewModel.UnlockState.LoadingAd && adUnlockState !is com.eventos.banana.ui.event.EventDetailViewModel.UnlockState.Unlocked) {
+                        if (adUnlockState !is UnlockState.LoadingAd && adUnlockState !is UnlockState.Unlocked) {
                             androidx.compose.material3.TextButton(onClick = { 
                                 showAdDialog = false 
                                 vm.resetJoinSubmissionState()
@@ -326,6 +364,22 @@ fun NavGraphBuilder.eventGraph(
                 )
             }
         }
+    }
+
+    // ---------- EDIT EVENT ----------
+    composable(
+        route = Screen.EditEvent.routePattern,
+        arguments = listOf(navArgument("eventId") { type = NavType.StringType })
+    ) { backStackEntry ->
+        val eventId = backStackEntry.arguments?.getString("eventId") ?: return@composable
+        val vm: EditEventViewModel = hiltViewModel<EditEventViewModel, EditEventViewModel.Factory>(
+            creationCallback = { factory -> factory.create(eventId) }
+        )
+        EditEventScreen(
+            viewModel = vm,
+            onBack = { navController.popBackStack() },
+            onSaved = { navController.popBackStack() }
+        )
     }
 
     // ---------- RATE PARTICIPANTS ----------

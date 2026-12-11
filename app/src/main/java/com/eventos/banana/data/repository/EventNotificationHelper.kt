@@ -10,7 +10,8 @@ import javax.inject.Inject
 
 class EventNotificationHelper @Inject constructor(
     private val firestore: FirebaseFirestore,
-    private val notificationRepository: NotificationRepository
+    private val notificationRepository: NotificationRepository,
+    private val firebaseAuth: FirebaseAuth
 ) {
     suspend fun notifyBatch(
         participantIds: List<String>,
@@ -20,7 +21,7 @@ class EventNotificationHelper @Inject constructor(
         eventId: String,
         type: NotificationType
     ) {
-        val currentUid = FirebaseAuth.getInstance().currentUser?.uid
+        val currentUid = firebaseAuth.currentUser?.uid
         if (participantIds.size > 500) {
             participantIds.forEach { pid ->
                 if (pid != excludeUserId) {

@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-
+import com.eventos.banana.core.logging.AppLogger
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collectLatest
@@ -61,7 +61,7 @@ class RankingViewModel @Inject constructor(
                         }
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
-                    android.util.Log.e("RankingViewModel", "observeTopUsers error", e)
+                    AppLogger.e(e, "observeTopUsers error")
                     _uiState.update {
                         it.copy(isLoading = false, errorMessage = e.message ?: "No se pudo cargar el ranking de puntos.")
                     }
@@ -77,7 +77,7 @@ class RankingViewModel @Inject constructor(
                         }
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
-                    android.util.Log.e("RankingViewModel", "observeTopUsersByRating error", e)
+                    AppLogger.e(e, "observeTopUsersByRating error")
                     _uiState.update { state ->
                         state.copy(
                             isLoading = false,

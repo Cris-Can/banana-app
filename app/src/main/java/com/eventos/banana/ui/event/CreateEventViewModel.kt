@@ -60,16 +60,14 @@ class CreateEventViewModel @Inject constructor(
     fun updateNotificationRange(value: String) { _formState.value = _formState.value.copy(notificationRange = value) } // 🔔 NEW
     fun updateIsAdultContent(value: Boolean) { _formState.value = _formState.value.copy(isAdultContent = value) }
 
-    fun updateExactLocation(value: com.eventos.banana.domain.model.ExactLocation?) { 
-        _formState.value = _formState.value.copy(exactLocation = value) 
-        if (value?.address?.isNotBlank() == true) {
-            updateAddress(value.address)
-        }
-        value?.let {
-            if (it.commune.isNotBlank()) updateCommune(it.commune)
-            if (it.region.isNotBlank()) updateRegion(it.region)
-            if (it.country.isNotBlank()) updateCountry(it.country)
-        }
+    fun updateExactLocation(value: com.eventos.banana.domain.model.ExactLocation?) {
+        _formState.value = _formState.value.copy(
+            exactLocation = value,
+            address = if (value?.address?.isNotBlank() == true) value.address else _formState.value.address,
+            commune = if (value?.commune?.isNotBlank() == true) value.commune else _formState.value.commune,
+            region = if (value?.region?.isNotBlank() == true) value.region else _formState.value.region,
+            country = if (value?.country?.isNotBlank() == true) value.country else _formState.value.country
+        )
     }
     fun updateSelectedImageUri(value: android.net.Uri?) { _formState.value = _formState.value.copy(selectedImageUri = value) }
 
@@ -164,13 +162,6 @@ class CreateEventViewModel @Inject constructor(
     private val _adUnlockState = MutableStateFlow<UnlockState>(UnlockState.Idle)
     val adUnlockState: StateFlow<UnlockState> = _adUnlockState
     
-    sealed class UnlockState {
-        object Idle : UnlockState()
-        object LoadingAd : UnlockState()
-        data class Progress(val watched: Int, val required: Int = 2) : UnlockState()
-        object Unlocked : UnlockState()
-        data class Error(val message: String) : UnlockState()
-    }
 
     fun watchAd(activity: android.app.Activity, userId: String) {
         _adUnlockState.value = UnlockState.LoadingAd

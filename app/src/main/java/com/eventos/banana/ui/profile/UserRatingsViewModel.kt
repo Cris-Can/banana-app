@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import com.google.firebase.firestore.DocumentSnapshot
-import timber.log.Timber
+import com.eventos.banana.core.logging.AppLogger
 
 data class UserRatingsUiState(
     val isLoading: Boolean = false,
@@ -98,21 +98,23 @@ class UserRatingsViewModel @AssistedInject constructor(
                 if (result.isSuccess) {
                     val (rawRatings, newLastDoc) = result.getOrNull().also {
                         if (it == null) {
-                            Timber.w("getUserRatings returned success with null value")
+                            AppLogger.w("getUserRatings returned success with null value")
                         }
                     } ?: Pair(emptyList(), null)
                     lastDocument = newLastDoc
                     
-                    // 3. Enrich with nicknames if Premium
-                    val enrichedRatings = if (isViewerPremium) {
-                        rawRatings.map { rating ->
-                            val nickname = if (rating.fromUserId != "anonymous") {
-                                userRepository.getUserProfile(rating.fromUserId)?.nickname
-                            } else null
-                            RatingWithUser(rating, nickname)
-                        }
-                    } else {
-                        rawRatings.map { RatingWithUser(it) }
+                    // 3. Enrich nicknames for revealed ratings (batch query, no N+1)
+                    val fromUserIds = rawRatings
+                        .map { it.fromUserId }
+                        .filter { it != "anonymous" }
+                        .distinct()
+                    val profiles = if (fromUserIds.isNotEmpty()) {
+                        userRepository.getUsers(fromUserIds).associateBy { it.uid }
+                    } else emptyMap()
+
+                    val enrichedRatings = rawRatings.map { rating ->
+                        val nickname = profiles[rating.fromUserId]?.nickname
+                        RatingWithUser(rating, nickname)
                     }
 
                     val currentRatings = if (isInitial) emptyList() else _uiState.value.ratings

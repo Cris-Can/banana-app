@@ -1,14 +1,15 @@
 [
-    {
-        "relation": [
-            "delegate_permission/common.handle_all_urls"
-        ],
-        "target": {
-            "namespace": "android_app",
-            "package_name": "com.eventos.banana",
-          "sha256_cert_fingerprints": [
-            "74:CA:E8:59:B9:FE:0E:55:63:00:79:92:F7:62:0E:CE:A5:D3:B1:3E:8F:71:D0:9E:FD:C7:34:CF:55:9B:6E:15"
-          ]
-        }
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.eventos.banana",
+      "sha256_cert_fingerprints": [
+        "2B:BE:4D:4D:B7:CF:B9:AB:97:1D:FD:A7:CA:E4:88:E9:28:00:D7:64:01:D2:2A:CE:B0:29:AE:25:F5:3E:D3:B3",
+        "BB:D7:84:C7:37:FA:90:51:2A:43:0A:14:B8:02:4B:6A:17:F6:91:B0:74:6A:6D:85:EE:61:5B:BC:90:38:D0:65"
+      ]
     }
+  }
 ]

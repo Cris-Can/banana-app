@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - master
+  workflow_dispatch:
 
 jobs:
   build-and-deploy:
@@ -78,10 +79,42 @@ jobs:
       - name: Build Prod Release APK
         run: ./gradlew assembleProdRelease
 
-      - name: Upload to Firebase App Distribution
+      - name: Prepare service account (optional)
+        id: service_account
+        env:
+          FIREBASE_SERVICE_ACCOUNT_B64: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_B64 }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT_B64" ]; then
+            echo "use_service_account=false" >> "$GITHUB_OUTPUT"
+            echo "Secret FIREBASE_SERVICE_ACCOUNT_B64 no configurado; se usara FIREBASE_TOKEN."
+            exit 0
+          fi
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT_B64" | base64 --decode > firebase-service-account.json
+          if ! grep -q '"type"[[:space:]]*:[[:space:]]*"service_account"' firebase-service-account.json; then
+            echo "::error::FIREBASE_SERVICE_ACCOUNT_B64 no contiene un JSON de cuenta de servicio valido"
+            exit 1
+          fi
+          echo "use_service_account=true" >> "$GITHUB_OUTPUT"
+          echo "Cuenta de servicio preparada."
+
+      - name: Upload to Firebase App Distribution (service account)
+        if: steps.service_account.outputs.use_service_account == 'true'
+        uses: wzieba/Firebase-Distribution-Github-Action@v1
+        with:
+          appId: ${{ secrets.FIREBASE_APP_ID }}
+          serviceCredentialsFile: firebase-service-account.json
+          groups: testers
+          file: app/build/outputs/apk/prod/release/app-prod-release.apk
+
+      - name: Upload to Firebase App Distribution (legacy token)
+        if: steps.service_account.outputs.use_service_account != 'true'
         uses: wzieba/Firebase-Distribution-Github-Action@v1
         with:
           appId: ${{ secrets.FIREBASE_APP_ID }}
           token: ${{ secrets.FIREBASE_TOKEN }}
           groups: testers
           file: app/build/outputs/apk/prod/release/app-prod-release.apk
+
+      - name: Cleanup service account key
+        if: always()
+        run: rm -f firebase-service-account.json

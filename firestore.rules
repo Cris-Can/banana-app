@@ -1,14 +1,64 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
+
     // --- FUNCIONES AYUDA ---
     function isSignedIn() {
       return request.auth != null;
     }
+
     function isCreator(event) {
-      return isSignedIn() && request.auth.uid == event.creatorId;
+      return isSignedIn() && request.auth.uid == event.get('creatorId', '');
     }
+
+    // Chequeo de admin defensivo: si el doc no existe o no tiene el campo, devuelve false.
+    function isAdmin() {
+      let user = get(/databases/$(database)/documents/users/$(request.auth.uid));
+      return isSignedIn() && user != null && user.data.get('admin', false) == true;
+    }
+
+    function isEventMember(eventId) {
+      let event = get(/databases/$(database)/documents/events/$(eventId));
+      return isSignedIn() && event != null && (
+        request.auth.uid in event.data.get('approvedParticipants', []) ||
+        request.auth.uid == event.data.get('creatorId', '')
+      );
+    }
+
+    function isEventCreator(eventId) {
+      let event = get(/databases/$(database)/documents/events/$(eventId));
+      return isSignedIn() && event != null
+             && request.auth.uid == event.data.get('creatorId', '');
+    }
+
+    function isConversationParticipant(conversationId) {
+      let conversation = get(/databases/$(database)/documents/conversations/$(conversationId));
+      return isSignedIn() && conversation != null
+             && request.auth.uid in conversation.data.get('participants', []);
+    }
+
+    // Solo permite agregar el propio UID al final de la lista, sin duplicarlo.
+    function appendsSelfOnly(oldList, newList) {
+      return newList.size() == oldList.size() + 1
+             && !(request.auth.uid in oldList)
+             && (oldList.size() == 0 ? true : newList[0:oldList.size()] == oldList)
+             && newList[oldList.size()] == request.auth.uid;
+    }
+
+    // Solo permite agregar una JoinRequest cuyo userId sea el del solicitante.
+    function appendsOwnJoinRequest(oldList, newList) {
+      return newList.size() == oldList.size() + 1
+             && (oldList.size() == 0 ? true : newList[0:oldList.size()] == oldList)
+             && newList[oldList.size()].get('userId', '') == request.auth.uid;
+    }
+
+    // Unirse directamente exige evento publico, abierto y con cupo (igual que el cliente).
+    function canJoinDirectly(event) {
+      return event.get('isPublic', false) == true
+             && event.get('status', '') == 'OPEN'
+             && event.get('approvedParticipants', []).size() < event.get('maxParticipants', 0);
+    }
+
     // Campos que NADIE puede editar desde el cliente en updates (solo Cloud Functions con admin SDK)
     function protectedFields() {
       return [
@@ -32,47 +82,53 @@ service cloud.firestore {
         'profileViews', 'recentViewers'
       ];
     }
-    
+
     // --- EVENTOS ---
     match /events/{eventId} {
       allow read: if isSignedIn();
-      allow create: if isSignedIn() 
-                    && request.resource.data.creatorId == request.auth.uid 
+      allow create: if isSignedIn()
+                    && request.resource.data.creatorId == request.auth.uid
                     && request.resource.data.approvedParticipants == [request.auth.uid];
-      
-      allow update: if isCreator(resource.data) 
-                    || (isSignedIn() 
+
+      allow update: if isCreator(resource.data)
+                    // Solicitar acceso: solo puede agregar su propia JoinRequest
+                    || (isSignedIn()
                         && request.resource.data.diff(resource.data).affectedKeys()
-                            .hasOnly(['pendingRequests']))
-                    || (isSignedIn() 
+                            .hasOnly(['pendingRequests'])
+                        && appendsOwnJoinRequest(
+                             resource.data.get('pendingRequests', []),
+                             request.resource.data.get('pendingRequests', [])))
+                    // Unirse a evento publico: solo puede agregarse a si mismo
+                    || (isSignedIn()
                         && request.resource.data.diff(resource.data).affectedKeys()
                             .hasOnly(['approvedParticipants'])
-                        && request.auth.uid in request.resource.data.approvedParticipants)
-                    // Co-organizadores: gestionar participantes, descripción, estado
+                        && canJoinDirectly(resource.data)
+                        && appendsSelfOnly(
+                             resource.data.get('approvedParticipants', []),
+                             request.resource.data.get('approvedParticipants', [])))
+                    // Co-organizadores: gestionar participantes, descripcion, estado
                     || (isSignedIn()
-                        && request.auth.uid in resource.data.collaborators
+                        && request.auth.uid in resource.data.get('collaborators', [])
                         && request.resource.data.diff(resource.data).affectedKeys()
                             .hasOnly(['approvedParticipants', 'pendingRequests', 'description', 'status']))
-                    // Aceptar invitación de co-organizador
+                    // Aceptar invitacion de co-organizador: solo puede agregarse a si mismo
                     || (isSignedIn()
-                        && request.auth.uid in resource.data.pendingCollaboratorInvites
+                        && request.auth.uid in resource.data.get('pendingCollaboratorInvites', [])
                         && request.resource.data.diff(resource.data).affectedKeys()
-                            .hasOnly(['collaborators', 'pendingCollaboratorInvites']));
-                    
+                            .hasOnly(['collaborators', 'pendingCollaboratorInvites'])
+                        && appendsSelfOnly(
+                             resource.data.get('collaborators', []),
+                             request.resource.data.get('collaborators', []))
+                        && request.resource.data.get('pendingCollaboratorInvites', [])
+                            == resource.data.get('pendingCollaboratorInvites', []).removeAll([request.auth.uid]));
+
       allow delete: if isCreator(resource.data);
-      
+
       match /feed/{postId} {
-        allow read: if isSignedIn() && (
-          request.auth.uid in get(/databases/$(database)/documents/events/$(eventId)).data.approvedParticipants ||
-          request.auth.uid == get(/databases/$(database)/documents/events/$(eventId)).data.creatorId
-        );
-        allow create: if isSignedIn() && (
-          request.auth.uid in get(/databases/$(database)/documents/events/$(eventId)).data.approvedParticipants ||
-          request.auth.uid == get(/databases/$(database)/documents/events/$(eventId)).data.creatorId
-        );
+        allow read, create: if isEventMember(eventId);
         allow update, delete: if isSignedIn() && (
-          request.auth.uid == resource.data.userId ||
-          request.auth.uid == get(/databases/$(database)/documents/events/$(eventId)).data.creatorId
+          request.auth.uid == resource.data.get('userId', '') ||
+          isEventCreator(eventId)
         );
       }
     }
@@ -86,20 +142,19 @@ service cloud.firestore {
     // --- USUARIOS ---
     match /users/{userId} {
       allow read: if isSignedIn();
-      allow create: if isSignedIn() 
+      allow create: if isSignedIn()
                     && request.auth.uid == userId
                     && request.resource.data.admin == false
                     && request.resource.data.isGold == false
                     && request.resource.data.subscriptionType == 'none';
-      
+
       allow update: if isSignedIn() && request.auth.uid == userId
                     && !request.resource.data.diff(resource.data).affectedKeys()
                         .hasAny(protectedFields());
-      
+
       // Admin: puede editar cualquier usuario, incluidos campos protegidos
-      allow update: if isSignedIn()
-                    && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.admin == true;
-      
+      allow update: if isAdmin();
+
       match /profile_views/{visitorId} {
         allow read: if isSignedIn() && request.auth.uid == userId;
         allow write: if isSignedIn() && (
@@ -112,7 +167,7 @@ service cloud.firestore {
     // --- NOTIFICACIONES ---
     match /notifications/{id} {
       allow read, update, delete: if isSignedIn() && request.auth.uid == resource.data.userId;
-      allow create: if isSignedIn() && request.resource.data.fromUserId == request.auth.uid; 
+      allow create: if isSignedIn() && request.resource.data.fromUserId == request.auth.uid;
     }
 
     // --- CONVERSACIONES (Chats) ---
@@ -121,37 +176,30 @@ service cloud.firestore {
       allow create: if isSignedIn() && (request.auth.uid in request.resource.data.participants);
       allow update: if isSignedIn() && (request.auth.uid in resource.data.participants);
       allow delete: if isSignedIn() && (request.auth.uid in resource.data.participants);
-      
+
       match /messages/{messageId} {
-        allow read: if isSignedIn() && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants;
-        allow create: if isSignedIn() && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants;
-        allow update: if isSignedIn() 
-                && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants;
-        allow delete: if isSignedIn() 
-                && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants;
+        allow read, create, update, delete: if isConversationParticipant(conversationId);
       }
-    } 
+    }
 
     // --- CHECK-INS (GPS) ---
     match /event_checkins/{checkInId} {
       allow read: if isSignedIn() && (
-        request.auth.uid == resource.data.userId ||
-        request.auth.uid in get(/databases/$(database)/documents/events/$(resource.data.eventId)).data.approvedParticipants ||
-        request.auth.uid == get(/databases/$(database)/documents/events/$(resource.data.eventId)).data.creatorId
+        request.auth.uid == resource.data.get('userId', '') ||
+        isEventMember(resource.data.get('eventId', ''))
       );
       allow create, update: if isSignedIn() && request.resource.data.userId == request.auth.uid;
     }
-    
+
     // --- REPORTES ---
     match /reports/{reportId} {
       allow create: if isSignedIn() && request.resource.data.reporterId == request.auth.uid;
-      allow read, update: if isSignedIn()
-                          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.admin == true;
+      allow read, update: if isAdmin();
     }
 
     // --- CONFIG GLOBAL (Stats User Count) ---
     match /config/stats {
-      allow read: if isSignedIn(); 
+      allow read: if isSignedIn();
       allow update, create: if false;
     }
 
@@ -168,7 +216,7 @@ service cloud.firestore {
 
     // --- CODIGOS DE INVITACION ---
     match /invitation_codes/{codeId} {
-      allow create, read: if isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.admin == true;
+      allow create, read: if isAdmin();
     }
 
     // --- FRIEND REQUESTS ---
@@ -209,6 +257,6 @@ service cloud.firestore {
       allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
       allow update, delete: if false;
     }
-    
+
   }
 }

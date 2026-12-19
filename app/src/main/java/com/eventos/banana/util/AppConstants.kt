@@ -1,7 +1,7 @@
 package com.eventos.banana.util
 
 /**
- * L Banana App - Constantes de la Aplicación
+ * 🍌 Banana App - Constantes de la Aplicación
  * 
  * Centraliza todas las constantes utilizadas en la aplicación
  * para facilitar el mantenimiento y la consistencia.
@@ -11,7 +11,7 @@ package com.eventos.banana.util
 object AppConstants {
 
     // ============================================
-    // � ADVERTISING CONFIGURATION
+    // 📺 ADVERTISING CONFIGURATION
     // ============================================
     
     /** Número máximo de anuncios que se pueden desbloquear por evento */
@@ -30,7 +30,7 @@ object AppConstants {
     const val AD_UNIT_ID_REWARDED_TEST = "ca-app-pub-3940256099942544/5224354917"
 
     // ============================================
-    // � TIMEOUTS (Tiempos de espera)
+    // ⏱️ TIMEOUTS (Tiempos de espera)
     // ============================================
     
     /** Timeout para operaciones de red (30 segundos) */
@@ -49,7 +49,7 @@ object AppConstants {
     const val CLOUD_FUNCTION_TIMEOUT_MS = 30_000L
 
     // ============================================
-    // P TIME WINDOWS (Ventanas de tiempo)
+    // 🕐 TIME WINDOWS (Ventanas de tiempo)
     // ============================================
     
     /** Ventana de tiempo para rate limiting de login (15 minutos) */
@@ -83,7 +83,7 @@ object AppConstants {
     const val WEEKEND_FILTER_WINDOW_MS = 5 * 24 * 60 * 60 * 1000L
 
     // ============================================
-    // � LIMITS (Límites)
+    // 📊 LIMITS (Límites)
     // ============================================
     
     /** Límite de eventos que puede crear un usuario FREE por ciclo */
@@ -123,7 +123,7 @@ object AppConstants {
     const val FIRESTORE_BATCH_LIMIT = 450
 
     // ============================================
-    //  LOCATION & GEOHASH
+    // 🌍 LOCATION & GEOHASH
     // ============================================
     
     /** Radio de búsqueda predeterminado (km) */
@@ -133,7 +133,7 @@ object AppConstants {
     const val DEFAULT_NOTIFICATION_RANGE = "COMMUNE"
 
     // ============================================
-    //  NOTIFICATIONS
+    // 🔔 NOTIFICATIONS
     // ============================================
     
     /** Canal de notificación para eventos generales */
@@ -146,7 +146,7 @@ object AppConstants {
     const val NOTIFICATION_CHANNEL_REMINDERS = "banana_reminders"
 
     // ============================================
-    // � UI CONSTANTS
+    // 🎨 UI CONSTANTS
     // ============================================
     
     /** Duración de animaciones de transición (ms) */
@@ -162,7 +162,7 @@ object AppConstants {
     const val ONLINE_THRESHOLD_MS = 30_000L
 
     // ============================================
-    // � AUDIO RECORDING
+    // 📱 AUDIO RECORDING
     // ============================================
     
     /** Duración máxima de audio (60 segundos) */
@@ -178,7 +178,7 @@ object AppConstants {
     const val AUDIO_SAMPLE_RATE = 44100
 
     // ============================================
-    //  SECURITY
+    // 🔐 SECURITY
     // ============================================
     
     /** Longitud mínima de contraseña */
@@ -194,7 +194,7 @@ object AppConstants {
     const val LOGIN_LOCKOUT_DURATION_MS = 15 * 60 * 1000L
 
     // ============================================
-    // � CACHE
+    // 📦 CACHE
     // ============================================
     
     /** Duración de la caché para rate limiting (5 minutos) */
@@ -210,7 +210,7 @@ object AppConstants {
     const val MAX_CACHE_SIZE_MB = 50
 
     // ============================================
-    //  SYNC
+    // 🔄 SYNC
     // ============================================
     
     /** Intervalo de sincronización de eventos pasados (1 hora) */

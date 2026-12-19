@@ -19,7 +19,7 @@ class UserGamificationRepository @Inject constructor(
 ) {
     private val users = firestore.collection("users")
 
-    // � ESTAD�STICAS DE ASISTENCIA
+    // 📊 ESTADÍSTICAS DE ASISTENCIA
     suspend fun incrementEventsRequested(uid: String) {
         users.document(uid).update("eventsRequestedCount", FieldValue.increment(1)).await()
     }
@@ -33,7 +33,7 @@ class UserGamificationRepository @Inject constructor(
     }
 
 
-    // � GAMIFICATION: Get Top Users (Most Active by Score)
+    // 🏆 GAMIFICATION: Get Top Users (Most Active by Score)
     suspend fun getTopUsers(limit: Int = 20, startAfter: com.google.firebase.firestore.DocumentSnapshot? = null): Result<Pair<List<UserProfile>, com.google.firebase.firestore.DocumentSnapshot?>> {
         return try {
             var query = users
@@ -58,7 +58,7 @@ class UserGamificationRepository @Inject constructor(
         }
     }
 
-    // � REALTIME: Top users by score (snapshot listener)
+    // 🏆 REALTIME: Top users by score (snapshot listener)
     fun observeTopUsers(limit: Int = 20): Flow<List<UserProfile>> = callbackFlow {
         val listener = users
             .orderBy("score", Query.Direction.DESCENDING)
@@ -104,7 +104,7 @@ class UserGamificationRepository @Inject constructor(
         }
     }
 
-    // P REALTIME: Top users by rating sum (snapshot listener)
+    // ⭐ REALTIME: Top users by rating sum (snapshot listener)
     fun observeTopUsersByRating(limit: Int = 20): Flow<List<UserProfile>> = callbackFlow {
         val listener = users
             .orderBy("ratingSum", Query.Direction.DESCENDING)

@@ -49,7 +49,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        //  DIAGNÓSTICO: GMSS Security Patch (Background) - FIX: Usando lifecycleScope para evitar memory leaks (Paso 4 Auditoría)
+        // 🔍 DIAGNÓSTICO: GMSS Security Patch (Background) - FIX: Usando lifecycleScope para evitar memory leaks (Paso 4 Auditoría)
         lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
                 com.google.android.gms.security.ProviderInstaller.installIfNeeded(this@MainActivity)
@@ -69,7 +69,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun setupContent(intent: android.content.Intent?) {
-        //  DIAGNÓSTICO DE RED MEJORADO
+        // 🔍 DIAGNÓSTICO DE RED MEJORADO
         lifecycleScope.launch {
             val isConnected = NetworkUtils.checkRealConnectivity(this@MainActivity)
             AppLogger.e("BANANA_DIAG: Real Internet Access: $isConnected")
@@ -78,7 +78,7 @@ class MainActivity : FragmentActivity() {
             }
         }
 
-        //  Request Notification Permission (Android 13+) 
+        // 🔔 Request Notification Permission (Android 13+)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val notifPerm = Manifest.permission.POST_NOTIFICATIONS
             when {
@@ -91,7 +91,7 @@ class MainActivity : FragmentActivity() {
             }
         }
 
-        // � Request Location Permission
+        // 📍 Request Location Permission
         val locPerm = Manifest.permission.ACCESS_FINE_LOCATION
         when {
             androidx.core.content.ContextCompat.checkSelfPermission(this, locPerm) ==
@@ -103,7 +103,7 @@ class MainActivity : FragmentActivity() {
         }
 
 
-        //  Handle Notification Intent (Deep Linking)
+        // 🔔 Handle Notification Intent (Deep Linking)
         var initialRoute: String? = null
         val notifType = intent?.getStringExtra("type")
         val conversationId = intent?.getStringExtra("conversationId") ?: intent?.getStringExtra("eventId")
@@ -192,7 +192,7 @@ class MainActivity : FragmentActivity() {
             val currentTheme = localTheme ?: profileUiState.profile?.appTheme ?: "SUNSET"
 
             PanoramasTheme(themeMode = currentTheme) {
-                //  Fix: Surface Raíz para garantizar fondo consistente en toda la app
+                // 🔒 Fix: Surface Raíz para garantizar fondo consistente en toda la app
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background

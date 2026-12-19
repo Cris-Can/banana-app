@@ -52,16 +52,16 @@ class UserMessagingRepository @Inject constructor(
                 val deviceToken = FirebaseMessaging.getInstance()
                     .token.await()
                 saveFcmToken(userId, deviceToken)
-                AppLogger.d("UserMessagingRepository", " FCM Token force-saved (cache miss). User: $userId")
+                AppLogger.d("UserMessagingRepository", "🔔 FCM Token force-saved (cache miss). User: $userId")
             } catch (e2: Exception) {
                 if (e2 is CancellationException) throw e2
-                AppLogger.e("UserMessagingRepository", " FCM Token sync FAILED: ${e2.message}")
+                AppLogger.e("UserMessagingRepository", "🔔 FCM Token sync FAILED: ${e2.message}")
             }
         }
     }
 
     // =====================================================
-    // � PREFERENCIAS Y NOTIFICACIONES LOCALES FCM
+    // ⚙️ PREFERENCIAS Y NOTIFICACIONES LOCALES FCM
     // =====================================================
     suspend fun saveNotificationPreferences(
         userId: String,

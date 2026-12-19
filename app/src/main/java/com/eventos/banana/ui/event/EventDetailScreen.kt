@@ -93,7 +93,7 @@ fun EventDetailScreen(
     val isPending = event.pendingRequests.any { it.userId == currentUserId }
     val isRejected = event.rejectedParticipants.contains(currentUserId)
     
-    //  Public Events Visibility Rules
+    // 🌍 Public Events Visibility Rules
     val canSeeFeed = isCreator || isApproved || event.isPublic
 
     // Guide State
@@ -128,14 +128,14 @@ fun EventDetailScreen(
     var selectedTab by remember { mutableStateOf(initialTab) }
     val tabs = listOf("Detalles", "Muro")
 
-    // � Header Measurement
+    // 📏 Header Measurement
     var headerHeightPx by remember { mutableStateOf(0f) }
     val headerHeightDp = with(LocalDensity.current) { headerHeightPx.toDp() }
     
-    // � Dynamic Header Style
+    // 🎨 Dynamic Header Style
     val isDetailsTab = selectedTab == 0
     val headerBackground = if (isDetailsTab) {
-        androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.5f) // ( Transparent for Image
+        androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.5f) // ✨ Transparent for Image
     } else {
         MaterialTheme.colorScheme.surface // Opaque for Wall
     }
@@ -280,14 +280,14 @@ fun EventDetailScreen(
                 when (event.status) {
                     EventStatus.CANCELLED -> {
                         Text(
-                            "L Evento cancelado",
+                            "❌ Evento cancelado",
                             color = MaterialTheme.colorScheme.error,
                             fontWeight = FontWeight.Bold
                         )
                     }
 
                     EventStatus.CLOSED -> {
-                        Text(" Evento cerrado", fontWeight = FontWeight.Bold)
+                        Text("🔒 Evento cerrado", fontWeight = FontWeight.Bold)
                     }
 
                     EventStatus.OPEN -> Unit
@@ -325,7 +325,7 @@ fun EventDetailScreen(
                     HorizontalDivider()
                     Text(stringResource(com.eventos.banana.R.string.event_detail_pending_requests), style = MaterialTheme.typography.titleMedium)
 
-                    // � FAST PASS: Ordenar Gold primero
+                    // ⚡ FAST PASS: Ordenar Gold primero
                     val sortedRequests = event.pendingRequests.sortedByDescending { request ->
                          val profile = (eventState as? com.eventos.banana.domain.model.EventDetailUiState.Success)
                                     ?.userProfiles?.get(request.userId)
@@ -433,7 +433,7 @@ fun EventDetailScreen(
                     }
                 }
                 
-                // � SAFETY SPACER FOR NAVIGATION BARS �
+                // 🛑 SAFETY SPACER FOR NAVIGATION BARS 🛑
                 Spacer(modifier = Modifier.height(80.dp))
                 Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
                 }
@@ -441,7 +441,7 @@ fun EventDetailScreen(
         } else {
             // MURO TAB
             Column(modifier = Modifier.fillMaxSize()) {
-                // � Spacer for Header (Dynamic Height)
+                // 🛑 Spacer for Header (Dynamic Height)
                  Spacer(modifier = Modifier.height(headerHeightDp))
                  
                 if (canSeeFeed) {
@@ -490,7 +490,7 @@ fun EventDetailScreen(
         })
     }
 
-    // � Success Overlay (Join Event)
+    // 🎉 Success Overlay (Join Event)
     var showSuccess by remember { mutableStateOf(false) }
     // Detect successful join (Transition from Joining=true to Joining=false AND (Approved or Pending))
     val wasJoining = remember { mutableStateOf(false) }
@@ -524,7 +524,7 @@ fun EventDetailScreen(
     }
 } // End Outer Box (includes overlays)
 
-    // ========== � AD UNLOCK DIALOG (JOIN) ==========
+    // ========== 📺 AD UNLOCK DIALOG (JOIN) ==========
     var showAdDialog by remember { mutableStateOf(false) }
     
     LaunchedEffect(joinSubmissionState) {

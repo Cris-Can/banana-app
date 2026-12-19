@@ -23,7 +23,7 @@ class UserRepository @Inject constructor(
     private val userCoreRepository: UserCoreRepository
 ) {
     // =====================================================
-    // � CORE PROFILE MANAGEMENT (Delegated to UserCoreRepository)
+    // 🏠 CORE PROFILE MANAGEMENT (Delegated to UserCoreRepository)
     // =====================================================
     suspend fun getUserProfile(uid: String, forceRefresh: Boolean = false) = userCoreRepository.getUserProfile(uid, forceRefresh)
     suspend fun getUsers(uids: List<String>) = userCoreRepository.getUsers(uids)
@@ -40,7 +40,7 @@ class UserRepository @Inject constructor(
     suspend fun updateNotificationRetentionDays(uid: String, days: Int) = userCoreRepository.updateNotificationRetentionDays(uid, days)
 
     // =====================================================
-    //  SEARCH & DISCOVERY (Delegated to UserCoreRepository)
+    // 🔍 SEARCH & DISCOVERY (Delegated to UserCoreRepository)
     // =====================================================
     suspend fun searchUsers(query: String) = userCoreRepository.searchUsers(query)
     suspend fun getUsersByRegion(region: String, excludeUid: String) = userCoreRepository.getUsersByRegion(region, excludeUid)
@@ -52,7 +52,7 @@ class UserRepository @Inject constructor(
     fun observeActualFriendRequestsSent(uid: String) = userCoreRepository.observeActualFriendRequestsSent(uid)
 
     // =====================================================
-    //  NOTIFICATIONS & FCM (Delegated to UserMessagingRepository)
+    // 🔔 NOTIFICATIONS & FCM (Delegated to UserMessagingRepository)
     // =====================================================
     suspend fun verifyAndSyncFcmToken(userId: String) = userMessagingRepository.verifyAndSyncFcmToken(userId)
     suspend fun updateNotifyEventsByCommune(uid: String, enabled: Boolean) {
@@ -74,7 +74,7 @@ class UserRepository @Inject constructor(
     }
 
     // =====================================================
-    //  SOCIAL & FRIENDS (Delegated to UserSocialRepository)
+    // 🤝 SOCIAL & FRIENDS (Delegated to UserSocialRepository)
     // =====================================================
     suspend fun sendFriendRequest(targetUid: String) = userSocialRepository.sendFriendRequest(targetUid)
     suspend fun acceptFriendRequest(requesterUid: String) = userSocialRepository.acceptFriendRequest(requesterUid)
@@ -95,7 +95,7 @@ class UserRepository @Inject constructor(
     }
 
     // =====================================================
-    // � GAMIFICATION (Delegated to UserGamificationRepository)
+    // 🏆 GAMIFICATION (Delegated to UserGamificationRepository)
     // =====================================================
     suspend fun incrementEventsAttended(uid: String) = userGamificationRepository.incrementEventsAttended(uid)
     suspend fun incrementEventsCreatedLifetime(uid: String) = userGamificationRepository.incrementEventsCreatedLifetime(uid)
@@ -109,14 +109,14 @@ class UserRepository @Inject constructor(
     fun observeTopUsersByRating(limit: Int = 20): kotlinx.coroutines.flow.Flow<List<UserProfile>> =
         userGamificationRepository.observeTopUsersByRating(limit)
     // =====================================================
-    // � MEDIA (Delegated to UserMediaRepository)
+    // 📸 MEDIA (Delegated to UserMediaRepository)
     // =====================================================
     suspend fun uploadProfilePhoto(uid: String, imageBytes: ByteArray?, isProfilePicture: Boolean, isCoverPhoto: Boolean = false) = 
         userMediaRepository.uploadProfilePhoto(uid, imageBytes, isProfilePicture, isCoverPhoto)
     suspend fun deletePhoto(uid: String, photoUrl: String) = userMediaRepository.deletePhoto(uid, photoUrl)
 
     // =====================================================
-    // � ADMIN & MODERATION (Delegated to UserAdminRepository)
+    // 🛡️ ADMIN & MODERATION (Delegated to UserAdminRepository)
     // =====================================================
     suspend fun reportUser(reporterUid: String, reportedUid: String, reason: String) = userAdminRepository.reportUser(reporterUid, reportedUid, reason)
     suspend fun getPendingReports() = userAdminRepository.getPendingReports()

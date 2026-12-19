@@ -14,15 +14,15 @@ data class Event(
     val region: String = "",
     val commune: String = "",
 
-    //  SOLO PARA ACEPTADOS / CREADOR
-    //  NUEVO: preferencia de notificaciones
+    // 🔐 SOLO PARA ACEPTADOS / CREADOR
+    // 🔔 NUEVO: preferencia de notificaciones
     val notifyEventsByCommune: Boolean = false,
     val fcmToken: String? = null,
     val address: String? = null,
     val latitude: Double? = null,
     val longitude: Double? = null,
     
-    // � Ubicación exacta (solo visible para creador y aprobados)
+    // 🗺️ Ubicación exacta (solo visible para creador y aprobados)
     val exactLatitude: Double? = null,
     val exactLongitude: Double? = null,
     val exactAddress: String? = null,
@@ -37,7 +37,7 @@ data class Event(
 
     val maxParticipants: Int = 0,
     
-    //  PUBLIC EVENTS (Update)
+    // 🌍 PUBLIC EVENTS (Update)
     val isPublic: Boolean = false, // True = Entrada libre, sin aprobación, ubicación visible
 
     val approvalRequired: Boolean = true,
@@ -52,22 +52,22 @@ data class Event(
     val pendingRequests: List<JoinRequest> = emptyList(),
     val rejectedParticipants: List<String> = emptyList(),
     
-    // P SISTEMA DE PUNTUACIÓN (Round 11)
+    // ⭐ SISTEMA DE PUNTUACIÓN (Round 11)
     val minimumScore: Double? = null,    // null = sin restricción, ej: 3.5
     val ratingDeadline: Long? = null,    // endAt + 5 días
     val canBeRated: Boolean = false,      // true si ya finalizó y se puede puntuar
     
-    // � MONETIZACIÓN (Round 42)
+    // 💎 MONETIZACIÓN (Round 42)
     val isBoosted: Boolean = false,       // Evento destacado en feed
     val boostExpiry: Long = 0L,           // Expiracón del boost
     
-    //  GEOHASHING (Round 52)
+    // 🌍 GEOHASHING (Round 52)
     val geohash: String? = null,           // Indexed field for radius queries
     
-    //  NOTIFICATIONS (Round 53)
+    // 🔔 NOTIFICATIONS (Round 53)
     val notificationRange: String = "COMMUNE", // "COMMUNE", "REGION", "NATIONAL"
     
-    //  ADULT CONTENT (Round 76)
+    // 🔞 ADULT CONTENT (Round 76)
     val isAdultContent: Boolean = false
 ) {
     // Helper para verificar si un usuario puede unirse según su score

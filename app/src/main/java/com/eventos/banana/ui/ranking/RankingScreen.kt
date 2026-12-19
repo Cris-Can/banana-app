@@ -153,7 +153,7 @@ fun RankingScreen(
         }
     }
 
-    // Show guide overlay on first visit (DESPU�S del Scaffold)
+    // Show guide overlay on first visit (DESPUÉS del Scaffold)
     if (!hasSeenRankingGuide.value && !uiState.isLoading && uiState.errorMessage == null) {
         RankingGuideOverlay(
             onDismiss = {
@@ -173,9 +173,9 @@ fun RankingUserItem(
 ) {
     // Colores para el Top 3 (Podio)
     val (podiumColor, positionText) = when (position) {
-        1 -> Color(0xFFFFD700) to "G" // Oro
-        2 -> Color(0xFFC0C0C0) to "H" // Plata
-        3 -> Color(0xFFCD7F32) to "I" // Bronce
+        1 -> Color(0xFFFFD700) to "🥇" // Oro
+        2 -> Color(0xFFC0C0C0) to "🥈" // Plata
+        3 -> Color(0xFFCD7F32) to "🥉" // Bronce
         else -> MaterialTheme.colorScheme.surfaceVariant to "#$position"
     }
 
@@ -195,7 +195,7 @@ fun RankingUserItem(
             modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Posici�n
+            // Posición
             Text(
                 text = positionText,
                 style = if (isTop3) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
@@ -247,10 +247,10 @@ fun RankingUserItem(
                     )
                     if (user.isFounder) {
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("�", style = MaterialTheme.typography.bodySmall)
+                        Text("🚀", style = MaterialTheme.typography.bodySmall)
                     } else if (user.isGold) {
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("(", style = MaterialTheme.typography.bodySmall)
+                        Text("✨", style = MaterialTheme.typography.bodySmall)
                     }
                     if (user.identityVerified) {
                         Spacer(modifier = Modifier.width(4.dp))
@@ -274,7 +274,7 @@ fun RankingUserItem(
                 }
             }
 
-            // M�trica
+            // Métrica
             Column(horizontalAlignment = Alignment.End) {
                 if (isScoreMode) {
                     Text(

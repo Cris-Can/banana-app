@@ -132,7 +132,7 @@ fun UnifiedSearchScreen(
         }
     }
 
-    // Show guide overlay on first visit (DESPUÉS del Scaffold)
+    // Show guide overlay on first visit (DESPUÃ‰S del Scaffold)
     if (!hasSeenSearchGuide.value) {
         SearchGuideOverlay(
             onDismiss = {

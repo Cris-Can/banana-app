@@ -67,10 +67,10 @@ class ExternalEventsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 functions.getHttpsCallable("setupExternalEventBot").call().await()
-                _state.update { it.copy(externalBotReady = true, snackbarMessage = "âœ… Bot configurado correctamente") }
+                _state.update { it.copy(externalBotReady = true, snackbarMessage = "✅ Bot configurado correctamente") }
             } catch (e: Exception) {
                 AppLogger.e(e, "setupExternalBot error")
-                _state.update { it.copy(snackbarMessage = "âŒ Error al configurar bot: ${e.message}") }
+                _state.update { it.copy(snackbarMessage = "❌ Error al configurar bot: ${e.message}") }
             }
         }
     }
@@ -87,7 +87,7 @@ class ExternalEventsViewModel @Inject constructor(
                 _state.update { it.copy(externalSources = sources, isLoadingSources = false) }
             } catch (e: Exception) {
                 AppLogger.e(e, "loadExternalSources error")
-                _state.update { it.copy(isLoadingSources = false, snackbarMessage = "âŒ Error al cargar fuentes: ${e.message}") }
+                _state.update { it.copy(isLoadingSources = false, snackbarMessage = "❌ Error al cargar fuentes: ${e.message}") }
             }
         }
     }
@@ -96,11 +96,11 @@ class ExternalEventsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 functions.getHttpsCallable("addExternalSource").call(mapOf("url" to url, "name" to name)).await()
-                _state.update { it.copy(newSourceUrl = "", newSourceName = "", snackbarMessage = "âœ… Fuente agregada") }
+                _state.update { it.copy(newSourceUrl = "", newSourceName = "", snackbarMessage = "✅ Fuente agregada") }
                 loadExternalSources()
             } catch (e: Exception) {
                 AppLogger.e(e, "addSource error")
-                _state.update { it.copy(snackbarMessage = "âŒ Error al agregar fuente: ${e.message}") }
+                _state.update { it.copy(snackbarMessage = "❌ Error al agregar fuente: ${e.message}") }
             }
         }
     }
@@ -109,11 +109,11 @@ class ExternalEventsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 functions.getHttpsCallable("removeExternalSource").call(mapOf("id" to id)).await()
-                _state.update { it.copy(snackbarMessage = "âœ… Fuente eliminada") }
+                _state.update { it.copy(snackbarMessage = "✅ Fuente eliminada") }
                 loadExternalSources()
             } catch (e: Exception) {
                 AppLogger.e(e, "removeSource error")
-                _state.update { it.copy(snackbarMessage = "âŒ Error al eliminar fuente: ${e.message}") }
+                _state.update { it.copy(snackbarMessage = "❌ Error al eliminar fuente: ${e.message}") }
             }
         }
     }
@@ -133,13 +133,13 @@ class ExternalEventsViewModel @Inject constructor(
                 _state.update {
                     it.copy(
                         isRunningScheduler = false,
-                        snackbarMessage = "âœ… Scheduler ejecutado: ${checked} fuentes, ${newEvents} eventos nuevos (IA: $aiCount)"
+                        snackbarMessage = "✅ Scheduler ejecutado: ${checked} fuentes, ${newEvents} eventos nuevos (IA: $aiCount)"
                     )
                 }
                 loadPendingEvents()
             } catch (e: Exception) {
                 AppLogger.e(e, "runScheduler error")
-                _state.update { it.copy(isRunningScheduler = false, snackbarMessage = "âŒ Error al ejecutar scheduler: ${e.message}") }
+                _state.update { it.copy(isRunningScheduler = false, snackbarMessage = "❌ Error al ejecutar scheduler: ${e.message}") }
             }
         }
     }
@@ -163,11 +163,11 @@ class ExternalEventsViewModel @Inject constructor(
                     _state.update { it.copy(pendingExternalEvents = filteredEvents, isLoadingPending = false) }
                 } else {
                     val errorMsg = data["error"] as? String ?: "Error desconocido"
-                    _state.update { it.copy(isLoadingPending = false, snackbarMessage = "âŒ Error: $errorMsg") }
+                    _state.update { it.copy(isLoadingPending = false, snackbarMessage = "❌ Error: $errorMsg") }
                 }
             } catch (e: Exception) {
                 AppLogger.e(e, "loadPendingEvents error")
-                _state.update { it.copy(isLoadingPending = false, snackbarMessage = "âŒ Error al cargar eventos pendientes: ${e.message}") }
+                _state.update { it.copy(isLoadingPending = false, snackbarMessage = "❌ Error al cargar eventos pendientes: ${e.message}") }
             }
         }
     }
@@ -178,11 +178,11 @@ class ExternalEventsViewModel @Inject constructor(
                 functions.getHttpsCallable("approveExternalEvent")
                     .call(mapOf("pendingId" to pendingId, "overrides" to overrides))
                     .await()
-                _state.update { it.copy(snackbarMessage = "âœ… Evento aprobado y publicado") }
+                _state.update { it.copy(snackbarMessage = "✅ Evento aprobado y publicado") }
                 loadPendingEvents()
             } catch (e: Exception) {
                 AppLogger.e(e, "approveEvent error")
-                _state.update { it.copy(snackbarMessage = "âŒ Error al aprobar evento: ${e.message}") }
+                _state.update { it.copy(snackbarMessage = "❌ Error al aprobar evento: ${e.message}") }
             }
         }
     }
@@ -193,11 +193,11 @@ class ExternalEventsViewModel @Inject constructor(
                 functions.getHttpsCallable("rejectExternalEvent")
                     .call(mapOf("pendingId" to pendingId, "reason" to (reason ?: "")))
                     .await()
-                _state.update { it.copy(snackbarMessage = "âœ… Evento rechazado") }
+                _state.update { it.copy(snackbarMessage = "✅ Evento rechazado") }
                 loadPendingEvents()
             } catch (e: Exception) {
                 AppLogger.e(e, "rejectEvent error")
-                _state.update { it.copy(snackbarMessage = "âŒ Error al rechazar evento: ${e.message}") }
+                _state.update { it.copy(snackbarMessage = "❌ Error al rechazar evento: ${e.message}") }
             }
         }
     }
@@ -301,13 +301,13 @@ class ExternalEventsViewModel @Inject constructor(
                     it.copy(
                         isProcessingInstagram = false,
                         instagramUrl = "",
-                        snackbarMessage = if (isEvent) "âœ… $message" else "â„¹ï¸ $message"
+                        snackbarMessage = if (isEvent) "✅ $message" else "ℹ️ $message"
                     )
                 }
                 if (isEvent) loadPendingEvents()
             } catch (e: Exception) {
                 AppLogger.e(e, "submitInstagramUrl error")
-                _state.update { it.copy(isProcessingInstagram = false, snackbarMessage = "âŒ Error: ${e.message}") }
+                _state.update { it.copy(isProcessingInstagram = false, snackbarMessage = "❌ Error: ${e.message}") }
             }
         }
     }
@@ -353,10 +353,10 @@ class ExternalEventsViewModel @Inject constructor(
                 params["isAdultContent"] = isAdultContent
 
                 functions.getHttpsCallable("publishExternalEvent").call(params).await()
-                _state.update { it.copy(isPublishing = false, snackbarMessage = "âœ… Evento publicado correctamente") }
+                _state.update { it.copy(isPublishing = false, snackbarMessage = "✅ Evento publicado correctamente") }
             } catch (e: Exception) {
                 AppLogger.e(e, "publishEventManually error")
-                _state.update { it.copy(isPublishing = false, snackbarMessage = "âŒ Error al publicar: ${e.message}") }
+                _state.update { it.copy(isPublishing = false, snackbarMessage = "❌ Error al publicar: ${e.message}") }
             }
         }
     }
@@ -377,11 +377,11 @@ class ExternalEventsViewModel @Inject constructor(
                     _state.update { it.copy(createdExternalEvents = events, isLoadingCreated = false) }
                 } else {
                     val errorMsg = data["error"] as? String ?: "Error desconocido"
-                    _state.update { it.copy(isLoadingCreated = false, snackbarMessage = "âŒ Error al cargar eventos: $errorMsg") }
+                    _state.update { it.copy(isLoadingCreated = false, snackbarMessage = "❌ Error al cargar eventos: $errorMsg") }
                 }
             } catch (e: Exception) {
                 AppLogger.e(e, "loadCreatedExternalEvents error")
-                _state.update { it.copy(isLoadingCreated = false, snackbarMessage = "âŒ Error al cargar eventos: ${e.message}") }
+                _state.update { it.copy(isLoadingCreated = false, snackbarMessage = "❌ Error al cargar eventos: ${e.message}") }
             }
         }
     }
@@ -402,12 +402,12 @@ class ExternalEventsViewModel @Inject constructor(
                     .call(mapOf("eventId" to eventId, "hard" to hard))
                     .await()
                 val msg = if (hard) "Eliminado permanentemente" else "Evento cancelado"
-                _state.update { it.copy(isDeletingEvent = false, snackbarMessage = "âœ… $msg") }
+                _state.update { it.copy(isDeletingEvent = false, snackbarMessage = "✅ $msg") }
                 dismissDeleteConfirm()
                 loadCreatedExternalEvents()
             } catch (e: Exception) {
                 AppLogger.e(e, "deleteEvent error")
-                _state.update { it.copy(isDeletingEvent = false, snackbarMessage = "âŒ Error: ${e.message}") }
+                _state.update { it.copy(isDeletingEvent = false, snackbarMessage = "❌ Error: ${e.message}") }
             }
         }
     }

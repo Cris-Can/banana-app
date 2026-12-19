@@ -42,7 +42,7 @@ fun SettingsNotificationsSection(
             }
         )
 
-        //  Push Connectivity Indicator
+        // 🔔 Push Connectivity Indicator
         val hasFcmToken = !userProfile?.fcmToken.isNullOrBlank()
         Row(
             modifier = Modifier
@@ -67,7 +67,7 @@ fun SettingsNotificationsSection(
             )
         }
 
-        // � RETENCI�N (auto-delete)
+        // 🗑️ RETENCIÓN (auto-delete)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f), modifier = Modifier.padding(horizontal = 16.dp))
         Spacer(Modifier.height(8.dp))
         Row(

@@ -14,7 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
-import androidx.compose.material.icons.automirrored.filled.ArrowBack // �
+import androidx.compose.material.icons.automirrored.filled.ArrowBack // ➕
 import com.eventos.banana.ui.util.*
 import androidx.compose.ui.unit.dp
 import com.eventos.banana.ui.auth.SessionViewModel
@@ -53,11 +53,11 @@ fun ProfileScreen(
     onBack: () -> Unit,
     onFriendsClick: () -> Unit,
     onEventClick: (String) -> Unit = {},
-    onProfileViewsClick: () -> Unit = {}, // A New Feature
-    onLeaderboardClick: () -> Unit = {}, // � Gamification
-    onSettingsClick: () -> Unit, // � Updated
-    onRatingsClick: (String) -> Unit = {}, // P New Feature
-    onNavigateToIdentityVerification: () -> Unit = {}, // � Identity Verification
+    onProfileViewsClick: () -> Unit = {}, // 👁️ New Feature
+    onLeaderboardClick: () -> Unit = {}, // 🏆 Gamification
+    onSettingsClick: () -> Unit, // ⚙️ Updated
+    onRatingsClick: (String) -> Unit = {}, // ⭐ New Feature
+    onNavigateToIdentityVerification: () -> Unit = {}, // 🪪 Identity Verification
     profileViewModel: ProfileViewModel = hiltViewModel()
 ) {
     val profileUiState by sessionViewModel.profileUiState.collectAsState()
@@ -89,14 +89,14 @@ fun ProfileScreen(
 
     // Image Picker (Safe Fallback)
     var pickingAvatar by remember { mutableStateOf(false) }
-    var pickingCover by remember { mutableStateOf(false) } // � Cover Photo State
-    var viewingImageUrl by remember { mutableStateOf<String?>(null) } //  Full Screen Viewer State
+    var pickingCover by remember { mutableStateOf(false) } // 🆕 Cover Photo State
+    var viewingImageUrl by remember { mutableStateOf<String?>(null) } // 🔍 Full Screen Viewer State
     
-    // � Upload progress
+    // 📸 Upload progress
     val isUploadingPhoto by profileViewModel.isUploadingPhoto.collectAsState()
     var showCoverRatioDialog by remember { mutableStateOf(false) }
 
-    //  Crop launcher � receives cropped image, uploads it
+    // ✂️ Crop launcher — receives cropped image, uploads it
     val cropLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = com.canhub.cropper.CropImageContract(),
         onResult = { result ->
@@ -226,7 +226,7 @@ fun ProfileScreen(
                 }
             }
             
-            // � TIMEOUT: If profile doesn't load in 4s, return home
+            // ⏱️ TIMEOUT: If profile doesn't load in 4s, return home
             LaunchedEffect(Unit) {
                 kotlinx.coroutines.delay(4000)
                 if (profile == null) {
@@ -248,7 +248,7 @@ fun ProfileScreen(
                     if (uiState is ProfileUiState.Success) {
                         detectedRegion = null
                         detectedCommune = null
-                        snackbarHostState.showSnackbar("Cambios guardados correctamente ")
+                        snackbarHostState.showSnackbar("Cambios guardados correctamente ✅")
                     } else if (uiState is ProfileUiState.Error) {
                         snackbarHostState.showSnackbar("Error: ${(uiState as ProfileUiState.Error).message}")
                     }
@@ -422,7 +422,7 @@ fun ProfileScreen(
                         }
                     }
                     
-                    // Q GOLD MARKER
+                    // 👑 GOLD MARKER
                     if (profile.isGold) {
                          Text(
                             text = "👑",
@@ -435,7 +435,7 @@ fun ProfileScreen(
                         )
                     }
 
-                    // � Upload Progress Overlay
+                    // 📸 Upload Progress Overlay
                     if (isUploadingPhoto) {
                         Box(
                             modifier = Modifier
@@ -583,7 +583,7 @@ fun ProfileScreen(
                         }
                     }
 
-                    // � VERIFICACIÓN DE IDENTIDAD (+18)
+                    // 🪪 VERIFICACIÓN DE IDENTIDAD (+18)
                     if (!profile.identityVerified) {
                         Card(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -691,7 +691,7 @@ fun ProfileScreen(
 
 
 
-                // A VISITAS DE PERFIL
+                // 👁️ VISITAS DE PERFIL
                 if (profile.profileViews > 0) {
                     com.eventos.banana.ui.components.BananaCard(
                         modifier = Modifier
@@ -742,7 +742,7 @@ fun ProfileScreen(
                     }
                 }
 
-                // � LEADERBOARD BUTTON & RANKING PREVIEW
+                // 🏆 LEADERBOARD BUTTON & RANKING PREVIEW
                 OutlinedButton(
                     onClick = onLeaderboardClick,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -780,7 +780,7 @@ fun ProfileScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "P ${String.format("%.1f", profile.averageRating)} " + stringResource(com.eventos.banana.R.string.profile_ratings_count_fmt, profile.ratingCount),
+                                    text = "⭐ ${String.format("%.1f", profile.averageRating)} " + stringResource(com.eventos.banana.R.string.profile_ratings_count_fmt, profile.ratingCount),
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
@@ -1091,7 +1091,7 @@ fun ProfileScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { 
-                            // � Open Instagram profile: maspanoramas
+                            // 📸 Open Instagram profile: maspanoramas
                             val username = "maspanoramas"
                             val webUri = android.net.Uri.parse("https://www.instagram.com/$username/")
                             val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, webUri)
@@ -1122,7 +1122,7 @@ fun ProfileScreen(
             }
         }
 
-        //  Full Screen Viewer
+        // 🔍 Full Screen Viewer
         if (viewingImageUrl != null) {
             FullScreenImageViewer(imageUrl = viewingImageUrl!!, onDismiss = { viewingImageUrl = null })
         }

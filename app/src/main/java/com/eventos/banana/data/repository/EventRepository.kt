@@ -33,7 +33,7 @@ class EventRepository @Inject constructor(
         val rateLimitResult = rateLimitManager.checkRateLimit(RateLimitManager.ACTION_EVENT_CREATION)
         if (!rateLimitResult.success) {
             return Result.failure(
-                Exception("Demasiados eventos creados. Espera ${rateLimitResult.timeUntilReset} e intÈntalo de nuevo.")
+                Exception("Demasiados eventos creados. Espera ${rateLimitResult.timeUntilReset} e int√©ntalo de nuevo.")
             )
         }
 
@@ -169,7 +169,7 @@ class EventRepository @Inject constructor(
                     event.rejectedParticipants.contains(userId) ||
                     (event.pendingRequests as? List<JoinRequest?>)?.filterNotNull()?.any { it.userId == userId } == true
                 ) {
-                    throw Exception("Solicitud inv·lida")
+                    throw Exception("Solicitud inv√°lida")
                 }
 
                 creatorId = event.creatorId
@@ -194,7 +194,7 @@ class EventRepository @Inject constructor(
                 AppNotification(
                     userId = creatorId,
                     title = "Nueva solicitud",
-                    message = "Un usuario solicitÛ unirse a \"$eventTitle\"",
+                    message = "Un usuario solicit√≥ unirse a \"$eventTitle\"",
                     eventId = eventId,
                     type = NotificationType.JOIN_REQUEST_SENT
                 )
@@ -203,7 +203,7 @@ class EventRepository @Inject constructor(
     }
 
     // =========================================================
-    // UNIRSE DIRECTAMENTE (EVENTOS P⁄BLICOS)
+    // UNIRSE DIRECTAMENTE (EVENTOS P√öBLICOS)
     // =========================================================
     suspend fun joinEventDirectly(
         eventId: String,
@@ -223,7 +223,7 @@ class EventRepository @Inject constructor(
                 }
 
                 if (!event.isPublic) {
-                    throw Exception("Este evento requiere aprobaciÛn manual")
+                    throw Exception("Este evento requiere aprobaci√≥n manual")
                 }
 
                 if (event.approvedParticipants.contains(userId)) {
@@ -250,7 +250,7 @@ class EventRepository @Inject constructor(
                     participantIds = participantsToNotify,
                     excludeUserId = userId,
                     title = "Nuevo participante",
-                    message = "°Un nuevo usuario se ha unido al evento \"$eventTitle\"!",
+                    message = "¬°Un nuevo usuario se ha unido al evento \"$eventTitle\"!",
                     eventId = eventId,
                     type = NotificationType.JOIN_APPROVED
                 )
@@ -317,7 +317,7 @@ class EventRepository @Inject constructor(
                 notificationHelper.notifyBatch(
                     participantIds = participantsToNotify,
                     title = "Nuevo participante",
-                    message = "°Un nuevo usuario se ha unido al evento \"$eventTitle\"!",
+                    message = "¬°Un nuevo usuario se ha unido al evento \"$eventTitle\"!",
                     eventId = eventId,
                     type = NotificationType.EVENT_UPDATE
                 )
@@ -375,7 +375,7 @@ class EventRepository @Inject constructor(
     }
 
     // =========================================================
-    // MODERACI”N
+    // MODERACI√ìN
     // =========================================================
     suspend fun cancelEvent(eventId: String, reason: String): Result<Unit> {
         return safeCall("EventRepository", "cancelEvent") {
@@ -408,7 +408,7 @@ class EventRepository @Inject constructor(
             if (participantsToNotify.isNotEmpty()) {
                 notificationHelper.notifyBatch(
                     participantIds = participantsToNotify,
-                    title = "Evento Cancelado ´",
+                    title = "Evento Cancelado üö´",
                     message = "El evento \"$eventTitle\" ha sido cancelado: $reason",
                     eventId = eventId,
                     type = NotificationType.EVENT_CANCELLED
@@ -440,8 +440,8 @@ class EventRepository @Inject constructor(
             if (participantsToNotify.isNotEmpty()) {
                 notificationHelper.notifyBatch(
                     participantIds = participantsToNotify,
-                    title = "Evento Finalizado ¡",
-                    message = "El evento \"$eventTitle\" ha concluido. °No olvides calificar!",
+                    title = "Evento Finalizado üèÅ",
+                    message = "El evento \"$eventTitle\" ha concluido. ¬°No olvides calificar!",
                     eventId = eventId,
                     type = NotificationType.EVENT_CLOSED
                 )
@@ -478,7 +478,7 @@ class EventRepository @Inject constructor(
             notificationRepository.sendNotification(
                 AppNotification(
                     userId = userId,
-                    title = "Has sido eliminado del evento ´",
+                    title = "Has sido eliminado del evento üö´",
                     message = "El creador te ha eliminado de \"$eventTitle\"",
                     eventId = eventId,
                     type = NotificationType.REMOVED_FROM_EVENT
@@ -622,7 +622,7 @@ class EventRepository @Inject constructor(
         }
     }
 
-    // LÛgica de feeds movida a MainFeedRepository
+    // L√≥gica de feeds movida a MainFeedRepository
 
     suspend fun boostEvent(eventId: String, durationMs: Long): Result<Unit> {
         return safeCall("EventRepository", "boostEvent") {

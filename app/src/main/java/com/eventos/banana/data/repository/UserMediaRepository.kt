@@ -37,7 +37,7 @@ class UserMediaRepository @Inject constructor(
 
             Result.success(Unit)
         } catch (e: Exception) {
-            AppLogger.e("UserMediaRepository", "âŒ Photo upload failed: ${e.message}", e)
+            AppLogger.e("UserMediaRepository", "❌ Photo upload failed: ${e.message}", e)
             Result.failure(e)
         }
     }

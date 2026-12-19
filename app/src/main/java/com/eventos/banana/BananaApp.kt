@@ -82,7 +82,7 @@ class BananaApp : Application(), Configuration.Provider, ImageLoaderFactory {
 
         // 3. HEAVY INITS -> Background Thread 🚀
         applicationScope.launch {
-            // �  Places API (Network/Disk IO)
+            // 🌍 Places API (Network/Disk IO)
             try {
                 if (!com.google.android.libraries.places.api.Places.isInitialized()) {
                     com.google.android.libraries.places.api.Places.initialize(applicationContext, BuildConfig.PLACES_API_KEY)

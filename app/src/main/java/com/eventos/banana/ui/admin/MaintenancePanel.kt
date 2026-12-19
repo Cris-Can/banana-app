@@ -51,7 +51,7 @@ fun MaintenancePanel(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "Recorre todos los usuarios con contadores sociales > 0 y los recalcula desde las colecciones V2 reales (friendships, friend_requests). Útil si hay contadores fantasma del sistema anterior.",
+                "Recorre todos los usuarios con contadores sociales > 0 y los recalcula desde las colecciones V2 reales (friendships, friend_requests). Ãštil si hay contadores fantasma del sistema anterior.",
                 style = MaterialTheme.typography.bodySmall
             )
             Spacer(Modifier.height(12.dp))
@@ -72,7 +72,7 @@ fun MaintenancePanel(
                 Text(
                     text = result,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (result.startsWith("")) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
+                    color = if (result.startsWith("âœ…")) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
                 )
             }
 
@@ -87,7 +87,7 @@ fun MaintenancePanel(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "Busca conversaciones corruptas (IDs conv_ que no pertenecen al usuario) y las repara automáticamente. Útil si ves errores PERMISSION_DENIED al abrir conversaciones.",
+                "Busca conversaciones corruptas (IDs conv_ que no pertenecen al usuario) y las repara automÃ¡ticamente. Ãštil si ves errores PERMISSION_DENIED al abrir conversaciones.",
                 style = MaterialTheme.typography.bodySmall
             )
             Spacer(Modifier.height(12.dp))
@@ -108,7 +108,7 @@ fun MaintenancePanel(
                 Text(
                     text = result,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (result.startsWith("")) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
+                    color = if (result.startsWith("âœ…")) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
                 )
             }
         }

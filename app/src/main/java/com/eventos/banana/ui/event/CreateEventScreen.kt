@@ -61,7 +61,7 @@ fun CreateEventScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    // � Guide overlay (first visit only)
+    // 🎯 Guide overlay (first visit only)
     val sharedPrefs = androidx.compose.ui.platform.LocalContext.current
         .getSharedPreferences("banana_prefs", android.content.Context.MODE_PRIVATE)
     val hasSeenCreateGuide = remember { mutableStateOf(
@@ -241,7 +241,7 @@ fun CreateEventScreen(
             
             Spacer(Modifier.height(8.dp))
             
-            //  PUBLIC EVENT SWITCH
+            // 🌍 PUBLIC EVENT SWITCH
             Text(stringResource(com.eventos.banana.R.string.create_event_visibility), style = MaterialTheme.typography.titleMedium)
             Card(
                  modifier = Modifier.fillMaxWidth(),
@@ -279,8 +279,8 @@ fun CreateEventScreen(
                     
                     val rangeOptions = listOf(
                         Triple("COMMUNE", "Solo Comuna", "Notifica a usuarios de tu misma comuna"),
-                        Triple("REGION", "Región", "Notifica a toda la región (Solo Gold L)"),
-                        Triple("NATIONAL", "Nacional", "Notifica a todo el país (Solo Gold L)")
+                        Triple("REGION", "Región", "Notifica a toda la región (Solo Gold 🍌)"),
+                        Triple("NATIONAL", "Nacional", "Notifica a todo el país (Solo Gold 🍌)")
                     )
 
                     rangeOptions.forEach { (range, title, desc) ->
@@ -315,7 +315,7 @@ fun CreateEventScreen(
                 }
             }
 
-            // � AVISO: Verificación necesaria para +18
+            // 🪪 AVISO: Verificación necesaria para +18
             if (!isIdentityVerified) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -348,7 +348,7 @@ fun CreateEventScreen(
                 }
             }
 
-            //  +18 CONTENT TOGGLE (solo visible si identityVerified)
+            // 🔞 +18 CONTENT TOGGLE (solo visible si identityVerified)
             if (isIdentityVerified) {
                 Text("Contenido +18", style = MaterialTheme.typography.titleMedium)
                 Card(
@@ -361,7 +361,7 @@ fun CreateEventScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(" Evento para mayores de 18", style = MaterialTheme.typography.titleSmall)
+                            Text("🔞 Evento para mayores de 18", style = MaterialTheme.typography.titleSmall)
                             Text(
                                 "Solo visible para usuarios verificados",
                                 style = MaterialTheme.typography.bodySmall,
@@ -587,7 +587,7 @@ fun CreateEventScreen(
         }
     }
 
-    // ================= � AD UNLOCK DIALOG =================
+    // ================= 📺 AD UNLOCK DIALOG =================
     LaunchedEffect(uiState.errorMessage) {
         if (uiState.errorMessage == "LIMIT_REACHED") {
             showAdDialog = true
@@ -617,7 +617,7 @@ fun CreateEventScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (isCapReached) {
                         Text("Has utilizado tus 2 desbloqueos extra mensuales (4 anuncios).")
-                        Text("Para crear más eventos, vuélvete +panoramas Gold L(.")
+                        Text("Para crear más eventos, vuélvete +panoramas Gold 🍌✨.")
                     } else {
                         when (val state = adUnlockState) {
                             is UnlockState.Idle -> {

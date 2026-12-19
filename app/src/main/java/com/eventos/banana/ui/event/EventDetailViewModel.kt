@@ -42,11 +42,11 @@ class EventDetailViewModel @AssistedInject constructor(
     private val _snackbarEvent = MutableSharedFlow<String>()
     val snackbarEvent: SharedFlow<String> = _snackbarEvent.asSharedFlow()
 
-    // � Track join submission state for UI feedback
+    // 🆕 Track join submission state for UI feedback
     private val _joinSubmissionState = MutableStateFlow<JoinSubmissionState>(JoinSubmissionState.Idle)
     val joinSubmissionState: StateFlow<JoinSubmissionState> = _joinSubmissionState
 
-    // � Track approval/rejection results
+    // 🆕 Track approval/rejection results
     private val _actionState = MutableStateFlow<ActionState>(ActionState.Idle)
     val actionState: StateFlow<ActionState> = _actionState
 
@@ -54,7 +54,7 @@ class EventDetailViewModel @AssistedInject constructor(
     private val _adUnlockState = MutableStateFlow<UnlockState>(UnlockState.Idle)
     val adUnlockState: StateFlow<UnlockState> = _adUnlockState
 
-    //  New-request alert: emitted once per batch of new pending requests
+    // 🔔 New-request alert: emitted once per batch of new pending requests
     private val _newRequestAlert = MutableStateFlow<String?>(null)
     val newRequestAlert: StateFlow<String?> = _newRequestAlert
 
@@ -75,7 +75,7 @@ class EventDetailViewModel @AssistedInject constructor(
                     )
                 }
                 .collect { event ->
-                            // � SANITIZE DATA: Filter out potential nulls from Firestore lists (Ghost data)
+                            // 🛡️ SANITIZE DATA: Filter out potential nulls from Firestore lists (Ghost data)
                             @Suppress("UNCHECKED_CAST")
                             val safePending = (event.pendingRequests as? List<JoinRequest?>)?.filterNotNull() ?: emptyList()
                             @Suppress("UNCHECKED_CAST")
@@ -94,7 +94,7 @@ class EventDetailViewModel @AssistedInject constructor(
                             val currentProfiles = (currentState as? EventDetailUiState.Success)?.userProfiles ?: emptyMap()
                             _uiState.value = EventDetailUiState.Success(sanitizedEvent, userProfiles = currentProfiles)
 
-                            //  Detect new pending requests (only after first load)
+                            // 🔔 Detect new pending requests (only after first load)
                             val newPendingCount = safePending.size
                             if (lastKnownPendingCount >= 0 && newPendingCount > lastKnownPendingCount) {
                                 val delta = newPendingCount - lastKnownPendingCount
@@ -115,7 +115,7 @@ class EventDetailViewModel @AssistedInject constructor(
                     if (missingIds.isNotEmpty()) {
                         AppLogger.d("Batch fetching ${missingIds.size} users")
                         try {
-                            // � BATCH FETCH
+                            // ⚡ BATCH FETCH
                             val fetchedList = userRepository.getUsers(missingIds)
                             
                             // Merge into map
@@ -148,7 +148,7 @@ class EventDetailViewModel @AssistedInject constructor(
             _actionState.value = ActionState.Loading
             val result = repository.approveParticipant(eventId, participantId)
             if (result.isSuccess) {
-                 // � Stats: Cloud Function "onParticipantApproved" se encarga automáticamente
+                 // 📊 Stats: Cloud Function "onParticipantApproved" se encarga automáticamente
                  _actionState.value = ActionState.Success("Participante aprobado")
             } else {
                  _actionState.value = ActionState.Error(result.exceptionOrNull()?.message ?: "Error al aprobar")
@@ -185,7 +185,7 @@ class EventDetailViewModel @AssistedInject constructor(
         viewModelScope.launch {
             _joinSubmissionState.value = JoinSubmissionState.Loading
             
-            // � Check if event is PUBLIC first to skip Limits?
+            // 🚨 Check if event is PUBLIC first to skip Limits?
             // User requested that Public events be "unrestricted".
             // However, premium/free limits on "Joins" might still apply?
             // "Sin restricción de usuarios" usually means approval restrictions.
@@ -208,13 +208,13 @@ class EventDetailViewModel @AssistedInject constructor(
                 val currentEvent = (_uiState.value as? EventDetailUiState.Success)?.event
                 
                 if (currentEvent?.isPublic == true) {
-                     //  DIRECT JOIN
+                     // 🌍 DIRECT JOIN
                      val result = repository.joinEventDirectly(eventId, userId)
                      if (result.isSuccess) {
                          // Increment Usage (Subscription limits still apply?)
                          subscriptionRepository.incrementJoinCount(userId)
                          
-                         // � STATS: DO NOT INCREMENT requested count for Public Events
+                         // 📊 STATS: DO NOT INCREMENT requested count for Public Events
                          // This ensures reliability score isn't affected.
                          
                          _joinSubmissionState.value = JoinSubmissionState.Success
@@ -222,7 +222,7 @@ class EventDetailViewModel @AssistedInject constructor(
                          _joinSubmissionState.value = JoinSubmissionState.Error(result.exceptionOrNull()?.message ?: "Error")
                      }
                 } else {
-                    //  RESTRICTED JOIN (Normal)
+                    // 🔒 RESTRICTED JOIN (Normal)
                     val userNickname = userRepository.getUserProfile(userId)?.nickname ?: "Usuario"
                     val answersWithNickname = answers + ("_nickname" to userNickname)
     
@@ -234,7 +234,7 @@ class EventDetailViewModel @AssistedInject constructor(
     
                     if (result.isSuccess) {
                         subscriptionRepository.incrementJoinCount(userId)
-                         // � STATS: DO NOT INCREMENT requested count on Request.
+                         // 📊 STATS: DO NOT INCREMENT requested count on Request.
                          // We wait for Approval in restricted events too (changed recently).
                         _joinSubmissionState.value = JoinSubmissionState.Success
                     } else {
@@ -342,14 +342,14 @@ class EventDetailViewModel @AssistedInject constructor(
         }
     }
 
-    // � SAVE & ATTENDANCE (A30)
+    // 💾 SAVE & ATTENDANCE (A30)
     private val _isSaved = MutableStateFlow(false)
     val isSaved: StateFlow<Boolean> = _isSaved
 
     private val _hasAttended = MutableStateFlow(false)
     val hasAttended: StateFlow<Boolean> = _hasAttended
 
-    // � Check-in State for UI loading/error
+    // 🆕 Check-in State for UI loading/error
     private val _checkInState = MutableStateFlow<CheckInState>(CheckInState.Idle)
     val checkInState: StateFlow<CheckInState> = _checkInState
 
@@ -403,9 +403,9 @@ class EventDetailViewModel @AssistedInject constructor(
             if (result.isSuccess) {
                 repository.boostEvent(eventId, 24 * 60 * 60 * 1000L)
                 loadEvent()
-                _actionState.value = ActionState.Success(" Evento destacado con 1 crédito")
+                _actionState.value = ActionState.Success("✅ Evento destacado con 1 crédito")
             } else {
-                _actionState.value = ActionState.Error("L No tienes créditos suficientes")
+                _actionState.value = ActionState.Error("❌ No tienes créditos suficientes")
             }
         }
     }

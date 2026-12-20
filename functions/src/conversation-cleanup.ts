@@ -53,48 +53,9 @@ export const repairCorruptedConversations = onCall({ invoker: "private" }, async
         }
       }
 
-      // Caso 1: ID determinístico conv_ — siempre problemático, eliminar
-      if (docId.startsWith("conv_")) {
-        try {
-          const msgsSnapshot = await doc.ref.collection("messages").get();
-          if (!msgsSnapshot.empty) {
-            const newDocRef = db.collection("conversations").doc();
-            // Construir datos limpios, sin tipos Timestamp
-            const newData: Record<string, any> = {};
-            for (const [key, value] of Object.entries(data)) {
-              if (value && typeof value === "object" && typeof value.toMillis === "function") {
-                newData[key] = value.toMillis();
-              } else {
-                newData[key] = value;
-              }
-            }
-            newData.id = newDocRef.id;
-            // Asegurar que lastMessageTimestamp sea número
-            if (typeof newData.lastMessageTimestamp !== "number") {
-              newData.lastMessageTimestamp = Date.now();
-            }
-            await newDocRef.set(newData);
-
-            const batch = db.batch();
-            for (const msgDoc of msgsSnapshot.docs) {
-              const newMsgRef = newDocRef.collection("messages").doc();
-              batch.set(newMsgRef, msgDoc.data());
-            }
-            await batch.commit();
-            migrated++;
-          }
-
-          await doc.ref.delete();
-          removed++;
-          console.log(`repairCorruptedConversations: removed ${docId}`);
-        } catch (e) {
-          console.error(`repairCorruptedConversations: error processing ${docId}:`, e);
-          errors++;
-        }
-        continue;
-      }
-
-      // Caso 2: participantes inválidos (array vacío, elementos no string, etc.)
+      // Los IDs legacy "conv_*" son válidos mientras el doc sea legible por el
+      // usuario; la fusión de duplicados se hace sin borrar mensajes.
+      // Caso: participantes inválidos (array vacío, elementos no string, etc.)
       const validParticipants = Array.isArray(participants) &&
         participants.length > 0 &&
         participants.every((p: any) => typeof p === "string" && p.length > 0);

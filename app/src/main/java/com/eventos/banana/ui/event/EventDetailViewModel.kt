@@ -7,9 +7,9 @@ import com.eventos.banana.domain.model.EventDetailUiState
 import com.eventos.banana.domain.model.JoinRequest
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CancellationException
 import com.eventos.banana.data.repository.UserRepository
-import com.eventos.banana.data.repository.RatingRepository
 import com.eventos.banana.core.logging.AppLogger
 
 import dagger.assisted.Assisted
@@ -26,7 +26,6 @@ class EventDetailViewModel @AssistedInject constructor(
     private val userRepository: UserRepository,
     private val subscriptionRepository: SubscriptionRepository,
     private val encounterRepository: EncounterRepository,
-    private val ratingRepository: RatingRepository,
     private val processCheckInUseCase: com.eventos.banana.domain.usecase.event.ProcessCheckInUseCase
 ) : ViewModel() {
 
@@ -211,12 +210,8 @@ class EventDetailViewModel @AssistedInject constructor(
                      // 🌍 DIRECT JOIN
                      val result = repository.joinEventDirectly(eventId, userId)
                      if (result.isSuccess) {
-                         // Increment Usage (Subscription limits still apply?)
-                         subscriptionRepository.incrementJoinCount(userId)
-                         
-                         // 📊 STATS: DO NOT INCREMENT requested count for Public Events
-                         // This ensures reliability score isn't affected.
-                         
+                         // 📊 Cuota de uniones y stats: onParticipantApproved en Cloud Functions
+                         // contabiliza la unión una sola vez del lado servidor.
                          _joinSubmissionState.value = JoinSubmissionState.Success
                      } else {
                          _joinSubmissionState.value = JoinSubmissionState.Error(result.exceptionOrNull()?.message ?: "Error")
@@ -233,9 +228,9 @@ class EventDetailViewModel @AssistedInject constructor(
                     )
     
                     if (result.isSuccess) {
-                        subscriptionRepository.incrementJoinCount(userId)
-                         // 📊 STATS: DO NOT INCREMENT requested count on Request.
-                         // We wait for Approval in restricted events too (changed recently).
+                        // 📊 Cuota de uniones: onParticipantApproved la contabiliza
+                        // una sola vez al entrar la solicitud en pendingRequests.
+                        // 📊 eventsRequestedCount se incrementa al aprobar la solicitud.
                         _joinSubmissionState.value = JoinSubmissionState.Success
                     } else {
                         _joinSubmissionState.value = JoinSubmissionState.Error(
@@ -298,47 +293,39 @@ class EventDetailViewModel @AssistedInject constructor(
     }
 
     // ---------- A15.1 MODERACIÓN ----------
+    private fun emitActionResult(result: Result<Unit>, successMessage: String, errorPrefix: String) {
+        if (result.isSuccess) {
+            _snackbarEvent.tryEmit(successMessage)
+        } else {
+            _snackbarEvent.tryEmit("$errorPrefix: ${result.exceptionOrNull()?.message ?: "Error desconocido"}")
+        }
+    }
+
     fun cancelEvent(reason: String) {
         viewModelScope.launch {
-            try {
-                repository.cancelEvent(eventId, reason)
-                _snackbarEvent.tryEmit("Evento cancelado")
-            } catch (e: Exception) {
-                _snackbarEvent.tryEmit("Error: ${e.message}")
-            }
+            val result = repository.cancelEvent(eventId, reason)
+            emitActionResult(result, "Evento cancelado", "Error al cancelar")
         }
     }
 
     fun closeEvent() {
         viewModelScope.launch {
-            try {
-                repository.closeEvent(eventId)
-                _snackbarEvent.tryEmit("Evento cerrado")
-            } catch (e: Exception) {
-                _snackbarEvent.tryEmit("Error: ${e.message}")
-            }
+            val result = repository.closeEvent(eventId)
+            emitActionResult(result, "Evento cerrado", "Error al cerrar")
         }
     }
 
     fun removeParticipant(userId: String) {
         viewModelScope.launch {
-            try {
-                repository.removeParticipant(eventId, userId)
-                _snackbarEvent.tryEmit("Participante eliminado")
-            } catch (e: Exception) {
-                _snackbarEvent.tryEmit("Error: ${e.message}")
-            }
+            val result = repository.removeParticipant(eventId, userId)
+            emitActionResult(result, "Participante eliminado", "Error al eliminar participante")
         }
     }
 
     fun deleteEvent() {
         viewModelScope.launch {
-            try {
-                repository.deleteEvent(eventId)
-                _snackbarEvent.tryEmit("Evento eliminado")
-            } catch (e: Exception) {
-                _snackbarEvent.tryEmit("Error: ${e.message}")
-            }
+            val result = repository.deleteEvent(eventId)
+            emitActionResult(result, "Evento eliminado", "Error al eliminar")
         }
     }
 
@@ -366,11 +353,21 @@ class EventDetailViewModel @AssistedInject constructor(
         }
     }
 
+    private val saveToggleMutex = kotlinx.coroutines.sync.Mutex()
+
     fun toggleSaveEvent(userId: String) {
-        val current = _isSaved.value
         viewModelScope.launch {
-            userRepository.toggleEventSaved(userId, eventId, !current)
-            _isSaved.value = !current
+            saveToggleMutex.withLock {
+                val desiredSaved = !_isSaved.value
+                val result = userRepository.toggleEventSaved(userId, eventId, desiredSaved)
+                if (result.isSuccess) {
+                    _isSaved.value = desiredSaved
+                } else {
+                    _snackbarEvent.tryEmit(
+                        "No se pudo actualizar guardados: ${result.exceptionOrNull()?.message ?: "Error"}"
+                    )
+                }
+            }
         }
     }
 
@@ -399,13 +396,15 @@ class EventDetailViewModel @AssistedInject constructor(
     fun boostWithCredit(currentUserId: String) {
         viewModelScope.launch {
             _actionState.value = ActionState.Loading
-            val result = ratingRepository.spendCredit(currentUserId)
+            val result = repository.boostEventWithCredit(eventId)
             if (result.isSuccess) {
-                repository.boostEvent(eventId, 24 * 60 * 60 * 1000L)
-                loadEvent()
+                // El listener de listenToEvent actualiza el estado del evento (no se re-suscribe).
                 _actionState.value = ActionState.Success("✅ Evento destacado con 1 crédito")
             } else {
-                _actionState.value = ActionState.Error("❌ No tienes créditos suficientes")
+                val message = result.exceptionOrNull()?.message
+                _actionState.value = ActionState.Error(
+                    message?.takeIf { it.isNotBlank() } ?: "❌ No se pudo destacar el evento"
+                )
             }
         }
     }

@@ -15,22 +15,22 @@ class ProcessCheckInUseCase @Inject constructor(
 ) {
     suspend operator fun invoke(eventId: String, userId: String): Result<Unit> {
         return try {
-            // 1. Verificar si ya existe el check-in
-            val hasCheckIn = encounterRepository.hasCheckIn(eventId, userId)
-            if (hasCheckIn) {
-                return Result.success(Unit)
+            // 1. Registrar check-in de forma atómica (true solo si es nuevo).
+            val result = encounterRepository.recordCheckIn(eventId, userId)
+            if (result.isFailure) {
+                return Result.failure(result.exceptionOrNull() ?: Exception("Error al registrar check-in"))
             }
 
-            // 2. Registrar Check-in en el repositorio
-            val result = encounterRepository.recordCheckIn(eventId, userId)
-            
-            if (result.isSuccess) {
-                // 3. Incrementar estadísticas de asistencia en el perfil del usuario
-                userRepository.incrementEventsAttended(userId)
-                Result.success(Unit)
-            } else {
-                result
+            // 2. Incrementar asistencia solo si el check-in se creó en esta llamada.
+            if (result.getOrDefault(false)) {
+                try {
+                    userRepository.incrementEventsAttended(userId)
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    AppLogger.e(e, "ProcessCheckInUseCase: No se pudo incrementar asistencia")
+                }
             }
+            Result.success(Unit)
         } catch (e: Exception) {
             AppLogger.e(e, "ProcessCheckInUseCase: Error processing check-in")
             Result.failure(e)

@@ -5,9 +5,9 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.Timestamp
-import com.google.firebase.firestore.DocumentSnapshot
-import dagger.assisted.Assisted
+import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.auth.FirebaseAuth
+import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import androidx.hilt.work.HiltWorker
 import kotlinx.coroutines.tasks.await
@@ -20,7 +20,8 @@ class CleanupWorker @AssistedInject constructor(
     @Assisted appContext: Context,
     @Assisted workerParams: WorkerParameters,
     private val firestore: FirebaseFirestore,
-    private val firebaseAuth: FirebaseAuth
+    private val firebaseAuth: FirebaseAuth,
+    private val firebaseFunctions: FirebaseFunctions
 ) : CoroutineWorker(appContext, workerParams) {
 
     companion object {
@@ -32,56 +33,16 @@ class CleanupWorker @AssistedInject constructor(
         val currentUser = firebaseAuth.currentUser ?: return Result.success()
         val uid = currentUser.uid
 
-        // Migrar conversaciones duplicadas al ID determinístico
+        // Fusionar conversaciones duplicadas en el servidor (conserva mensajes,
+        // elige como keeper la conversación más reciente y elimina duplicados).
         try {
-            val conversations = firestore.collection("conversations")
-                .whereArrayContains("participants", uid)
-                .get().await()
-            val grouped = conversations.documents.groupBy { doc ->
-                @Suppress("UNCHECKED_CAST")
-                val p = doc.get("participants") as? List<String> ?: emptyList()
-                p.sorted().joinToString("|") // agrupa por par de participantes
-            }
-            for ((_, docs) in grouped) {
-                if (docs.size <= 1) continue
-                val sorted = docs.sortedByDescending { it.getLong("lastMessageTimestamp") ?: 0L }
-                val keeper = sorted.first()
-                @Suppress("UNCHECKED_CAST")
-                val participants = keeper.get("participants") as? List<String> ?: continue
-                if (participants.size < 2) continue
-                val targetId = "conv_${participants.sorted()[0]}_${participants.sorted()[1]}"
-
-                for (dup in sorted.drop(1)) {
-                    try {
-                        if (dup.id == targetId) continue
-                        var lastDoc: DocumentSnapshot? = null
-                        do {
-                            var q = dup.reference.collection("messages").limit(BATCH_PAGE_SIZE)
-                            lastDoc?.let { q = q.startAfter(it) }
-                            val msgs = q.get().await()
-                            if (msgs.isEmpty) break
-                            val batch = firestore.batch()
-                            msgs.documents.forEach { msgDoc ->
-                                val newRef = firestore.collection("conversations")
-                                    .document(targetId).collection("messages").document()
-                                batch.set(newRef, msgDoc.data ?: return@forEach)
-                                batch.delete(msgDoc.reference)
-                            }
-                            batch.commit().await()
-                            lastDoc = msgs.documents.lastOrNull()
-                        } while (lastDoc != null)
-
-                        dup.reference.delete().await()
-                        AppLogger.d("Migrated and deleted duplicate conversation ${dup.id}")
-                    } catch (e: Exception) {
-                        if (e is CancellationException) throw e
-                        AppLogger.e(e, "Failed to migrate conversation ${dup.id}")
-                    }
-                }
-            }
+            val result = firebaseFunctions.getHttpsCallable("mergeDuplicateConversations")
+                .call()
+                .await()
+            AppLogger.d("CleanupWorker", "mergeDuplicateConversations: ${result.data}")
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            AppLogger.e(e, "Error migrating duplicate conversations: ${e.message}")
+            AppLogger.e(e, "Error merging duplicate conversations")
         }
 
         val userDoc = firestore.collection("users").document(uid).get().await()

@@ -4,6 +4,12 @@ import * as admin from "firebase-admin";
 admin.initializeApp();
 
 export { onNotificationCreated, cleanupOrphanedTokens } from "./notifications";
+export {
+  boostEventWithCredit,
+  anonymizeRatingSecure,
+  revealRatingSecure,
+  mergeDuplicateConversations,
+} from "./app-integrity-functions";
 export { onRatingCreated, onRatingUpdated } from "./rating-triggers";
 export {
   onEventCreatedNotifyZone,

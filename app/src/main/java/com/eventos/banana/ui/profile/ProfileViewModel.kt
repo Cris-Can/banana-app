@@ -421,7 +421,10 @@ class ProfileViewModel @Inject constructor(
         val isSaved = currentSavedIds.contains(eventId)
         viewModelScope.launch {
             try {
-                userRepository.toggleEventSaved(uid, eventId, !isSaved)
+                val result = userRepository.toggleEventSaved(uid, eventId, !isSaved)
+                if (result.isFailure) {
+                    _uiState.value = ProfileUiState.Error(getFriendlyErrorMessage(result.exceptionOrNull()))
+                }
             } catch (e: Exception) {
                 _uiState.value = ProfileUiState.Error(getFriendlyErrorMessage(e))
             }

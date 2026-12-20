@@ -3,10 +3,13 @@ service firebase.storage {
   match /b/{bucket}/o {
 
     // ── PORTADAS DE EVENTOS ──
-    // Lectura pública, escritura solo autenticados (max 5MB, solo imágenes)
+    // Lectura pública; solo se crean (no se sobrescriben ni borran desde el cliente).
+    // La portada se sube antes de crear el documento del evento, por lo que la
+    // propiedad se valida en Firestore al crear el evento.
     match /events_covers/{imageId} {
       allow read: if true;
       allow write: if request.auth != null
+                   && resource == null
                    && request.resource.size < 5 * 1024 * 1024
                    && request.resource.contentType.matches('image/.*');
     }
@@ -32,20 +35,27 @@ service firebase.storage {
 
     // ── FOTOS DEL FEED/MURO DE EVENTOS (RUTA REAL del código) ──
     // Coincide con FeedRepository.kt: events_feed/{eventId}/{postId}.jpg
+    // Solo miembros/creador del evento pueden subir o reemplazar fotos.
     match /events_feed/{eventId}/{postId} {
       allow read: if request.auth != null;
       allow write: if request.auth != null
                    && request.resource.size < 10 * 1024 * 1024
-                   && request.resource.contentType.matches('image/.*');
+                   && request.resource.contentType.matches('image/.*')
+                   && (request.auth.uid == firestore.get(/databases/(default)/documents/events/$(eventId)).data.creatorId
+                       || request.auth.uid in firestore.get(/databases/(default)/documents/events/$(eventId)).data.get('approvedParticipants', [])
+                       || request.auth.uid in firestore.get(/databases/(default)/documents/events/$(eventId)).data.get('collaborators', []));
     }
 
     // ── FOTOS DEL FEED/MURO DE EVENTOS (ruta alternativa) ──
-    // Cualquier autenticado puede leer/escribir (validación de participación en backend)
+    // Solo miembros/creador del evento pueden subir o reemplazar fotos.
     match /eventPhotos/{eventId}/{postId}/{allPaths=**} {
       allow read: if request.auth != null;
       allow write: if request.auth != null
                    && request.resource.size < 10 * 1024 * 1024
-                   && request.resource.contentType.matches('image/.*');
+                   && request.resource.contentType.matches('image/.*')
+                   && (request.auth.uid == firestore.get(/databases/(default)/documents/events/$(eventId)).data.creatorId
+                       || request.auth.uid in firestore.get(/databases/(default)/documents/events/$(eventId)).data.get('approvedParticipants', [])
+                       || request.auth.uid in firestore.get(/databases/(default)/documents/events/$(eventId)).data.get('collaborators', []));
     }
 
     // ── UPLOADS TEMPORALES ──

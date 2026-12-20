@@ -33,66 +33,73 @@ class MessageRepository @Inject constructor(
         otherUserNickname: String
     ): Result<String> {
         return try {
+            if (otherUserId.isBlank() || otherUserId == currentUserId) {
+                return Result.failure(Exception("Usuario inválido para iniciar conversación"))
+            }
             val participants = listOf(currentUserId, otherUserId).sorted()
 
-            val allUserConvs = try {
+            // No se excluyen IDs legacy (conv_*): si existe una conversación para el par,
+            // se reutiliza la más reciente para no crear duplicados ni perder mensajes.
+            val existingConvs = try {
                 conversationsCollection
                     .whereArrayContains("participants", currentUserId)
-                    .limit(50)
+                    .limit(100)
                     .get()
                     .await()
                     .documents
                     .filter { doc ->
-                        val convParticipants = doc.get("participants") as? List<*>
-                        convParticipants?.containsAll(participants) == true
-                    }
-                    .also { docs ->
-                        val ids = docs.map { it.id }
-                        AppLogger.d("MessageRepository", "getOrCreate: pre-filter IDs: $ids")
-                    }
-                    .filter { doc ->
-                        val exclude = doc.id.startsWith("conv_")
-                        if (exclude) AppLogger.d("MessageRepository", "getOrCreate: excluding ${doc.id}")
-                        !exclude
-                    }
-                    .also { docs ->
-                        val ids = docs.map { it.id }
-                        AppLogger.d("MessageRepository", "getOrCreate: post-filter IDs: $ids")
+                        val convParticipants = (doc.get("participants") as? List<*>)
+                            ?.filterIsInstance<String>()
+                            ?.toSet()
+                            ?: emptySet()
+                        convParticipants == participants.toSet()
                     }
             } catch (e: Exception) {
                 AppLogger.e("MessageRepository", "getOrCreate: query FAILED: ${e.message}")
                 return Result.failure(e)
             }
 
-            if (allUserConvs.isNotEmpty()) {
-                val target = allUserConvs.maxByOrNull { doc ->
-                    (doc.getLong("lastMessageTimestamp") ?: 0L)
-                } ?: allUserConvs.first()
+            if (existingConvs.isNotEmpty()) {
+                val target = existingConvs.maxByOrNull { doc ->
+                    when (val ts = doc.get("lastMessageTimestamp")) {
+                        is Number -> ts.toLong()
+                        is com.google.firebase.Timestamp -> ts.toDate().time
+                        else -> 0L
+                    }
+                } ?: existingConvs.first()
                 val targetId = target.id
                 AppLogger.d("MessageRepository", "getOrCreate: using existing: $targetId")
                 updateNicknames(targetId, currentUserId, otherUserId, currentUserNickname, otherUserNickname)
                 return Result.success(targetId)
             }
 
+            // ID determinístico para evitar duplicados por carreras entre dispositivos.
+            val deterministicId = "chat_${participants[0]}_${participants[1]}"
+            val docRef = conversationsCollection.document(deterministicId)
             val conversation = Conversation(
+                id = deterministicId,
                 participants = participants,
                 participantNicknames = mapOf(
                     currentUserId to currentUserNickname,
                     otherUserId to otherUserNickname
                 ),
-                unreadCount = mapOf(currentUserId to 0, otherUserId to 0)
+                unreadCount = mapOf(currentUserId to 0, otherUserId to 0),
+                createdAt = System.currentTimeMillis()
             )
-            val docRef = conversationsCollection.document()
             try {
-                docRef
-                    .set(conversation.copy(id = docRef.id))
-                    .await()
+                firestore.runTransaction { tx ->
+                    val existing = tx.get(docRef)
+                    if (!existing.exists()) {
+                        tx.set(docRef, conversation)
+                    }
+                }.await()
             } catch (e: Exception) {
                 AppLogger.e("MessageRepository", "getOrCreate: create FAILED: ${e.message}")
                 return Result.failure(e)
             }
-            AppLogger.d("MessageRepository", "getOrCreate: new doc created: ${docRef.id}")
-            Result.success(docRef.id)
+            updateNicknames(deterministicId, currentUserId, otherUserId, currentUserNickname, otherUserNickname)
+            AppLogger.d("MessageRepository", "getOrCreate: conversation ready: $deterministicId")
+            Result.success(deterministicId)
         } catch (e: Exception) {
             AppLogger.e("MessageRepository", "getOrCreate: outer catch: ${e.message}")
             Result.failure(e)
@@ -108,19 +115,23 @@ class MessageRepository @Inject constructor(
     ) {
         try {
             val doc = conversationsCollection.document(convId).get().await()
-            val existingNicknames = doc.get("participantNicknames") as? Map<String, String> ?: emptyMap()
-            val necesitaUpdate = existingNicknames.any { (_, nick) ->
-                nick == "Usuario" || nick == "Alguien" || nick.isBlank()
-            }
-            if (!necesitaUpdate) return
-
+            if (!doc.exists()) return
+            val raw = doc.get("participantNicknames") as? Map<*, *> ?: emptyMap<Any, Any>()
+            val existingNicknames = raw.entries.mapNotNull { (k, v) ->
+                (k as? String)?.let { it to (v as? String ?: "") }
+            }.toMap()
             val updated = existingNicknames.toMutableMap()
-            if (currentUserId in updated && (updated[currentUserId] == "Usuario" || updated[currentUserId].isNullOrBlank()) && currentUserNickname != "Usuario") {
-                updated[currentUserId] = currentUserNickname
+            fun applyNickname(uid: String, nickname: String) {
+                val existing = updated[uid]
+                val isPlaceholder = existing.isNullOrBlank() || existing == "Usuario" || existing == "Alguien"
+                if (isPlaceholder && nickname.isNotBlank() && nickname != "Usuario" && nickname != "Alguien") {
+                    updated[uid] = nickname
+                } else if (existing == null && nickname.isNotBlank()) {
+                    updated[uid] = nickname
+                }
             }
-            if (otherUserId in updated && (updated[otherUserId] == "Usuario" || updated[otherUserId].isNullOrBlank()) && otherUserNickname != "Usuario") {
-                updated[otherUserId] = otherUserNickname
-            }
+            applyNickname(currentUserId, currentUserNickname)
+            applyNickname(otherUserId, otherUserNickname)
             if (updated != existingNicknames) {
                 conversationsCollection.document(convId).update("participantNicknames", updated).await()
             }
@@ -146,7 +157,7 @@ class MessageRepository @Inject constructor(
                 
                 val rawConversations = snapshot?.toObjects(Conversation::class.java) ?: emptyList()
                 val conversations = rawConversations
-                    .filter { conv -> !conv.id.startsWith("conv_") }
+                    .filter { it.participants.isNotEmpty() }
                     .groupBy { conv -> conv.participants.sorted() }
                     .mapValues { (_, list) ->
                         list.maxByOrNull { it.lastMessageTimestamp } ?: list.first()

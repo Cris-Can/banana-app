@@ -5,13 +5,15 @@ import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
 
 import com.eventos.banana.core.logging.AppLogger
+import com.google.firebase.functions.FirebaseFunctions
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class RatingRepository @Inject constructor(
     private val db: FirebaseFirestore,
-    private val encounterRepo: EncounterRepository
+    private val encounterRepo: EncounterRepository,
+    private val firebaseFunctions: FirebaseFunctions
 ) {
     companion object {
         private const val TAG = "RatingRepository"
@@ -37,8 +39,12 @@ class RatingRepository @Inject constructor(
             if (fromUserId == toUserId) {
                 return Result.failure(Exception("No puedes puntuarte a ti mismo"))
             }
+            if (score < 1.0 || score > 5.0) {
+                return Result.failure(Exception("La puntuación debe estar entre 1 y 5"))
+            }
 
             // Verificar que no exista ya una puntuación de este usuario en este evento
+            // (cubre ratings legacy con ID aleatorio).
             val existing = db.collection(COLLECTION_RATINGS)
                 .whereEqualTo("eventId", eventId)
                 .whereEqualTo("fromUserId", fromUserId)
@@ -52,7 +58,9 @@ class RatingRepository @Inject constructor(
             }
 
             val now = System.currentTimeMillis()
-            val ratingId = db.collection(COLLECTION_RATINGS).document().id
+            // ID determinístico: evita duplicados si dos dispositivos envían a la vez.
+            val ratingId = "${eventId}_${fromUserId}_${toUserId}"
+            val ratingRef = db.collection(COLLECTION_RATINGS).document(ratingId)
 
             val rating = UserRating(
                 ratingId = ratingId,
@@ -67,10 +75,18 @@ class RatingRepository @Inject constructor(
                 isEdited = false
             )
 
-            db.collection(COLLECTION_RATINGS)
-                .document(ratingId)
-                .set(rating.toMap())
-                .await()
+            var created = false
+            db.runTransaction { transaction ->
+                if (transaction.get(ratingRef).exists()) {
+                    return@runTransaction
+                }
+                transaction.set(ratingRef, rating.toMap())
+                created = true
+            }.await()
+
+            if (!created) {
+                return Result.failure(Exception("Ya puntuaste a este usuario en este evento"))
+            }
 
             // ✅ Score aggregation now handled by Cloud Function onRatingCreated
             AppLogger.d(TAG, "Rating submitted: $fromUserId -> $toUserId = $score")
@@ -126,65 +142,27 @@ class RatingRepository @Inject constructor(
     }
 
     /**
-     * Gasta 1 crédito: setea isAnonymous=true en el rating.
-     * Solo el dueño del rating (fromUserId) puede hacer esto.
+     * Gasta 1 crédito: setea isAnonymous=true en el rating de forma atómica en el servidor.
      */
     suspend fun anonymizeRating(ratingId: String, currentUserId: String): Result<Unit> {
-        return try {
-            val ratingRef = db.collection(COLLECTION_RATINGS).document(ratingId)
-            val userRef = db.collection(COLLECTION_USERS).document(currentUserId)
-            
-            db.runTransaction { transaction ->
-                val ratingDoc = transaction.get(ratingRef)
-                if (!ratingDoc.exists()) throw Exception("Rating no encontrado")
-                if (ratingDoc.getString("fromUserId") != currentUserId) throw Exception("No eres el dueño de este rating")
-                if (ratingDoc.getBoolean("isAnonymous") == true) throw Exception("El rating ya es anónimo")
-                
-                val userDoc = transaction.get(userRef)
-                val credits = userDoc.getLong("ratingCredits")?.toInt() ?: 0
-                val expiry = userDoc.getLong("ratingCreditsExpiry") ?: 0L
-                if (expiry <= System.currentTimeMillis() || credits <= 0) {
-                    throw Exception("No hay créditos suficientes")
-                }
-                
-                transaction.update(userRef, "ratingCredits", credits - 1)
-                transaction.update(ratingRef, "isAnonymous", true)
-            }.await()
-            
-            Result.success(Unit)
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "Error anonymizing rating", e)
-            Result.failure(e)
-        }
+        return callIntegrityFunction("anonymizeRatingSecure", ratingId)
     }
 
     /**
-     * Gasta 1 crédito: agrega ratingId a UserProfile.revealedRatingIds.
+     * Gasta 1 crédito: agrega ratingId a UserProfile.revealedRatingIds de forma atómica en el servidor.
      */
     suspend fun revealRating(ratingId: String, currentUserId: String): Result<Unit> {
+        return callIntegrityFunction("revealRatingSecure", ratingId)
+    }
+
+    private suspend fun callIntegrityFunction(functionName: String, ratingId: String): Result<Unit> {
         return try {
-            val userRef = db.collection(COLLECTION_USERS).document(currentUserId)
-            
-            db.runTransaction { transaction ->
-                val userDoc = transaction.get(userRef)
-                val credits = userDoc.getLong("ratingCredits")?.toInt() ?: 0
-                val expiry = userDoc.getLong("ratingCreditsExpiry") ?: 0L
-                if (expiry <= System.currentTimeMillis() || credits <= 0) {
-                    throw Exception("No hay créditos suficientes")
-                }
-                
-                val revealedIds = (userDoc.get("revealedRatingIds") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
-                if (revealedIds.contains(ratingId)) {
-                    throw Exception("Ya revelaste este rating")
-                }
-                
-                transaction.update(userRef, "ratingCredits", credits - 1)
-                transaction.update(userRef, "revealedRatingIds", com.google.firebase.firestore.FieldValue.arrayUnion(ratingId))
-            }.await()
-            
+            firebaseFunctions.getHttpsCallable(functionName)
+                .call(mapOf("ratingId" to ratingId))
+                .await()
             Result.success(Unit)
         } catch (e: Exception) {
-            AppLogger.e(TAG, "Error revealing rating", e)
+            AppLogger.e(TAG, "$functionName error", e)
             Result.failure(e)
         }
     }

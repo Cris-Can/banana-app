@@ -35,8 +35,8 @@ class ProcessEncounterUseCase @Inject constructor(
             if (result.isSuccess) {
                 val encounterId = result.getOrThrow()
                 
-                // 2. Registrar Asistencia (Check-in) para ambos usuarios si no existe
-                // Esto incrementa stats automáticamente en UserRepository a través de recordCheckIn
+                // 2. Registrar Asistencia (Check-in) para ambos usuarios si no existe.
+                // recordCheckIn es atómico y devuelve true solo si creó el check-in.
                 recordAttendanceIfNew(eventId, userId1)
                 recordAttendanceIfNew(eventId, userId2)
                 
@@ -52,10 +52,14 @@ class ProcessEncounterUseCase @Inject constructor(
 
     private suspend fun recordAttendanceIfNew(eventId: String, userId: String) {
         try {
-            val hasCheckIn = encounterRepository.hasCheckIn(eventId, userId)
-            if (!hasCheckIn) {
-                encounterRepository.recordCheckIn(eventId, userId)
-                // userRepository.incrementEventsAttended(userId) // Delegado ahora a recordCheckIn
+            val result = encounterRepository.recordCheckIn(eventId, userId)
+            if (result.isSuccess && result.getOrDefault(false)) {
+                try {
+                    userRepository.incrementEventsAttended(userId)
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    AppLogger.e(e, "ProcessEncounterUC: Error incrementing attendance for $userId")
+                }
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e

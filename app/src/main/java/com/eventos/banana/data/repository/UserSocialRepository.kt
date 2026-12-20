@@ -80,13 +80,19 @@ class UserSocialRepository @Inject constructor(
         }
     }
 
-    suspend fun toggleEventSaved(uid: String, eventId: String, isSaved: Boolean) {
-        val update = if (isSaved) {
-            FieldValue.arrayUnion(eventId)
-        } else {
-            FieldValue.arrayRemove(eventId)
+    suspend fun toggleEventSaved(uid: String, eventId: String, isSaved: Boolean): Result<Unit> {
+        return try {
+            val update = if (isSaved) {
+                FieldValue.arrayUnion(eventId)
+            } else {
+                FieldValue.arrayRemove(eventId)
+            }
+            users.document(uid).update("savedEventIds", update).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            AppLogger.e(e, "toggleEventSaved error")
+            Result.failure(e)
         }
-        users.document(uid).update("savedEventIds", update).await()
     }
 
     // =====================================================

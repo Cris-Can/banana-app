@@ -42,14 +42,6 @@ class EncounterRepository @Inject constructor(
         return try {
             // Crear ID único (ordenado alfabéticamente para evitar duplicados)
             val encounterId = Encounter.createId(eventId, userId1, userId2)
-            
-            // Verificar si ya existe
-            val existing = encountersCollection.document(encounterId).get().await()
-            if (existing.exists()) {
-                AppLogger.d(TAG, "Encounter already exists: $encounterId")
-                return Result.success(encounterId)
-            }
-
             val encounter = Encounter(
                 encounterId = encounterId,
                 eventId = eventId,
@@ -60,10 +52,20 @@ class EncounterRepository @Inject constructor(
                 location = location,
                 confirmedByCreator = false
             )
-
-            encountersCollection.document(encounterId).set(encounter.toMap()).await()
-            
-            AppLogger.d(TAG, "Encounter recorded in DB: $encounterId")
+            val encounterRef = encountersCollection.document(encounterId)
+            // Transacción: la verificación y creación son atómicas.
+            val created = db.runTransaction { tx ->
+                if (tx.get(encounterRef).exists()) {
+                    false
+                } else {
+                    tx.set(encounterRef, encounter.toMap())
+                    true
+                }
+            }.await()
+            AppLogger.d(
+                TAG,
+                if (created) "Encounter recorded in DB: $encounterId" else "Encounter already exists: $encounterId"
+            )
             Result.success(encounterId)
         } catch (e: Exception) {
             AppLogger.e(TAG, "Error recording encounter in Firestore", e)
@@ -76,26 +78,33 @@ class EncounterRepository @Inject constructor(
     // =========================================================
 
     /**
-     * Registrar que un usuario estuvo en el evento (Check-in GPS individual)
+     * Registrar que un usuario estuvo en el evento (Check-in GPS individual).
+     * Devuelve true solo si el check-in fue creado en esta llamada (idempotente).
      */
-    suspend fun recordCheckIn(eventId: String, userId: String): Result<Unit> {
+    suspend fun recordCheckIn(eventId: String, userId: String): Result<Boolean> {
         return try {
             val checkInId = "${eventId}_${userId}"
-            val existing = checkinsCollection.document(checkInId).get().await()
-            if (existing.exists()) {
-                AppLogger.d(TAG, "Check-in already exists for $userId at $eventId")
-                return Result.success(Unit)
-            }
-
+            val checkInRef = checkinsCollection.document(checkInId)
             val data = mapOf(
                 "eventId" to eventId,
                 "userId" to userId,
                 "timestamp" to System.currentTimeMillis()
             )
-            checkinsCollection.document(checkInId).set(data).await()
-            
-            AppLogger.d(TAG, "Check-in recorded for $userId at $eventId")
-            Result.success(Unit)
+            val created = db.runTransaction { tx ->
+                if (tx.get(checkInRef).exists()) {
+                    false
+                } else {
+                    tx.set(checkInRef, data)
+                    true
+                }
+            }.await()
+
+            if (!created) {
+                AppLogger.d(TAG, "Check-in already exists for $userId at $eventId")
+            } else {
+                AppLogger.d(TAG, "Check-in recorded for $userId at $eventId")
+            }
+            Result.success(created)
         } catch (e: Exception) {
             AppLogger.e(TAG, "Error recording check-in", e)
             Result.failure(e)

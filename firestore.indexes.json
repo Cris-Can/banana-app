@@ -217,17 +217,6 @@
                 }
             ]
         },
-        // users: leaderboard por score compuesto
-        {
-            "collectionGroup": "users",
-            "queryScope": "COLLECTION",
-            "fields": [
-                {
-                    "fieldPath": "score",
-                    "order": "DESCENDING"
-                }
-            ]
-        },
         // pending_external_events: consultas para panel de administración por status y fecha
         {
             "collectionGroup": "pending_external_events",

@@ -388,30 +388,45 @@ export const onParticipantApproved = onDocumentUpdated(
     const oldApproved: string[] = before.approvedParticipants || [];
     const newApproved: string[] = after.approvedParticipants || [];
 
-    if (JSON.stringify(oldApproved) === JSON.stringify(newApproved)) {
-      console.log("No participant change, skipping");
+    type PendingRequest = { userId?: string };
+    const oldPending: PendingRequest[] = Array.isArray(before.pendingRequests) ? before.pendingRequests : [];
+    const newPending: PendingRequest[] = Array.isArray(after.pendingRequests) ? after.pendingRequests : [];
+    const oldPendingIds = oldPending.map((r) => r.userId).filter((id): id is string => typeof id === "string");
+    const newPendingIds = newPending.map((r) => r.userId).filter((id): id is string => typeof id === "string");
+
+    const addedPending = newPendingIds.filter((uid) => !oldPendingIds.includes(uid));
+    const removedPending = oldPendingIds.filter((uid) => !newPendingIds.includes(uid));
+    const newlyApproved = newApproved.filter((uid) => !oldApproved.includes(uid));
+
+    if (newlyApproved.length === 0 && addedPending.length === 0) {
       return;
     }
 
-    // Detect newly approved users (in new list but not in old)
-    const newlyApproved = newApproved.filter(
-      (uid) => !oldApproved.includes(uid)
-    );
-
-    if (newlyApproved.length === 0) return;
+    // Cuota de uniones (joinRequestsInCycle): se cuenta UNA sola vez.
+    // - Solicitud en evento restringido: al entrar en pendingRequests.
+    // - Unión directa a evento público: al entrar en approvedParticipants sin
+    //   haber pasado por pendingRequests.
+    const joinCountIncrements = new Set<string>(addedPending);
+    for (const uid of newlyApproved) {
+      if (!removedPending.includes(uid)) joinCountIncrements.add(uid);
+      // Si estaba pendiente y fue aprobado, ya se contó al solicitar.
+    }
 
     const batch = db.batch();
     for (const uid of newlyApproved) {
-      const userRef = db.collection("users").doc(uid);
-      batch.update(userRef, {
+      batch.update(db.collection("users").doc(uid), {
         eventsRequestedCount: admin.firestore.FieldValue.increment(1),
+      });
+    }
+    for (const uid of joinCountIncrements) {
+      batch.update(db.collection("users").doc(uid), {
         joinRequestsInCycle: admin.firestore.FieldValue.increment(1),
       });
     }
 
     try {
       await batch.commit();
-      console.log(`Stats incremented for ${newlyApproved.length} approved users`);
+      console.log(`Stats updated: approved=${newlyApproved.length}, joinCount=${joinCountIncrements.size}`);
     } catch (error) {
       console.error(`Failed to batch increment stats:`, error);
     }

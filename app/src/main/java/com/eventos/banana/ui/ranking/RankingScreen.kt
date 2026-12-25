@@ -1,4 +1,5 @@
 package com.eventos.banana.ui.ranking
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -41,7 +42,7 @@ fun RankingScreen(
     onBack: () -> Unit,
     onUserClick: (String) -> Unit
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedTabIndex by remember { mutableIntStateOf(0) }
     val tabs = listOf(stringResource(R.string.ranking_tab_most_active), stringResource(R.string.ranking_tab_best_rated))
 

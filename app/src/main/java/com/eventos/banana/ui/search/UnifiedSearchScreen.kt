@@ -1,4 +1,5 @@
 package com.eventos.banana.ui.search
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import android.content.Context
 import androidx.compose.foundation.clickable
@@ -150,7 +151,7 @@ fun EventsSearchTab(
     viewModel: EventListViewModel,
     onEventClick: (String) -> Unit
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedEventType by remember { mutableStateOf<EventType?>(null) }
     
     // Simple filter logic for demonstration (in real app, use Firestore queries)

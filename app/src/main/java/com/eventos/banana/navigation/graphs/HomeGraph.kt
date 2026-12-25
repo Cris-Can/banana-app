@@ -1,4 +1,5 @@
 package com.eventos.banana.navigation.graphs
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -38,8 +39,8 @@ fun NavGraphBuilder.homeGraph(
             conversationsViewModel.startUnreadMessagesObservation(currentId)
         }
         
-        val unreadCount by notificationViewModel.unreadCount.collectAsState()
-        val unreadMessagesCount by conversationsViewModel.unreadMessagesCount.collectAsState()
+        val unreadCount by notificationViewModel.unreadCount.collectAsStateWithLifecycle()
+        val unreadMessagesCount by conversationsViewModel.unreadMessagesCount.collectAsStateWithLifecycle()
 
         Box(modifier = Modifier.fillMaxSize()) {
             HomeScreen(
@@ -62,7 +63,7 @@ fun NavGraphBuilder.homeGraph(
     }
 
     composable(Screen.WorldMap.route) {
-        val profileUiState by sessionViewModel.profileUiState.collectAsState()
+        val profileUiState by sessionViewModel.profileUiState.collectAsStateWithLifecycle()
         WorldMapScreen(
             currentUserId = sessionViewModel.currentUserId() ?: "",
             isIdentityVerified = profileUiState.profile?.identityVerified ?: false,
@@ -79,7 +80,7 @@ fun NavGraphBuilder.homeGraph(
                 notificationViewModel.markAllAsRead(userId)
             }
         }
-        val notifications by notificationViewModel.notifications.collectAsState()
+        val notifications by notificationViewModel.notifications.collectAsStateWithLifecycle()
         NotificationsScreen(
             notifications = notifications,
             onBack = { navController.popBackStack() },

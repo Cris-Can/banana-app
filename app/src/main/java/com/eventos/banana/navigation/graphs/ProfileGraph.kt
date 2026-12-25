@@ -1,4 +1,5 @@
 package com.eventos.banana.navigation.graphs
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import androidx.compose.runtime.*
 import androidx.navigation.*
@@ -65,7 +66,7 @@ fun NavGraphBuilder.profileGraph(
         arguments = listOf(navArgument("userId") { type = NavType.StringType })
     ) { backStackEntry ->
         val targetUserId = backStackEntry.arguments?.getString("userId") ?: return@composable
-        val profileUiState by sessionViewModel.profileUiState.collectAsState()
+        val profileUiState by sessionViewModel.profileUiState.collectAsStateWithLifecycle()
         val isGold = profileUiState.profile?.isGold == true
         val vm: UserRatingsViewModel = hiltViewModel<UserRatingsViewModel, UserRatingsViewModel.Factory>(
             creationCallback = { factory -> factory.create(targetUserId, isGold) }
@@ -86,7 +87,7 @@ fun NavGraphBuilder.profileGraph(
     ) { backStackEntry ->
         val targetUserId = backStackEntry.arguments?.getString("userId") ?: return@composable
         val profileViewModel: ProfileViewModel = hiltViewModel()
-        val profileUiState by sessionViewModel.profileUiState.collectAsState()
+        val profileUiState by sessionViewModel.profileUiState.collectAsStateWithLifecycle()
         val isGold = profileUiState.profile?.isGold == true
         ProfileViewsScreen(
             profileViewModel = profileViewModel,
@@ -101,10 +102,12 @@ fun NavGraphBuilder.profileGraph(
     // ---------- SETTINGS ----------
     composable(Screen.Settings.route) {
         val context = androidx.compose.ui.platform.LocalContext.current
-        val deleteStatus by sessionViewModel.deleteAccountStatus.collectAsState()
+        val deleteStatus by sessionViewModel.deleteAccountStatus.collectAsStateWithLifecycle()
         val profileViewModel: ProfileViewModel = hiltViewModel()
-        val profileUiState by sessionViewModel.profileUiState.collectAsState()
-        val profileViewModelCallbackUiState by profileViewModel.uiState.collectAsState()
+        val profileUiState by sessionViewModel.profileUiState.collectAsStateWithLifecycle()
+        val profileViewModelCallbackUiState by profileViewModel.uiState.collectAsStateWithLifecycle()
+        val isEmailVerified by sessionViewModel.isEmailVerified.collectAsStateWithLifecycle()
+        val locationMessage by sessionViewModel.locationUpdateMessage.collectAsStateWithLifecycle()
         
         SettingsScreen(
             onBack = { navController.popBackStack() },
@@ -135,7 +138,7 @@ fun NavGraphBuilder.profileGraph(
                 profileViewModel.changePassword(currentPassword, newPassword, callback)
             },
             onVerifyEmail = { sessionViewModel.sendEmailVerification() },
-            isEmailVerified = sessionViewModel.isEmailVerified.value,
+            isEmailVerified = isEmailVerified,
             onUpdateLocation = { uid, region, commune, country, lat, lng ->
                 if (lat != null && lng != null) {
                     profileViewModel.updateLocationFromDevice(uid, region, commune, country, lat, lng)
@@ -172,7 +175,7 @@ fun NavGraphBuilder.profileGraph(
                 }
             },
             profileUiState = profileViewModelCallbackUiState,
-            locationMessage = sessionViewModel.locationUpdateMessage.collectAsState().value,
+            locationMessage = locationMessage,
             onClearLocationMessage = { sessionViewModel.clearLocationMessage() }
         )
     }
@@ -188,7 +191,7 @@ fun NavGraphBuilder.profileGraph(
 
     // ---------- ADMIN DASHBOARD ----------
     composable(Screen.AdminDashboard.route) { backStackEntry ->
-        val profileUiState by sessionViewModel.profileUiState.collectAsState()
+        val profileUiState by sessionViewModel.profileUiState.collectAsStateWithLifecycle()
         val isAdmin = profileUiState.profile?.admin == true
         if (!isAdmin) {
             LaunchedEffect(Unit) {
@@ -230,8 +233,8 @@ fun NavGraphBuilder.profileGraph(
         arguments = listOf(navArgument("tab") { type = NavType.IntType; defaultValue = 0 })
     ) { backStackEntry ->
         val initialTab = backStackEntry.arguments?.getInt("tab") ?: 0
-        val profileUiState by sessionViewModel.profileUiState.collectAsState()
-        val unreadNotifications by notificationViewModel.unreadCount.collectAsState()
+        val profileUiState by sessionViewModel.profileUiState.collectAsStateWithLifecycle()
+        val unreadNotifications by notificationViewModel.unreadCount.collectAsStateWithLifecycle()
         FriendListScreen(
             currentUserId = sessionViewModel.currentUserId(),
             onBack = { navController.popBackStack() },
@@ -253,10 +256,11 @@ fun NavGraphBuilder.profileGraph(
         arguments = listOf(navArgument("userId") { type = NavType.StringType })
     ) { backStackEntry ->
         val userId = backStackEntry.arguments?.getString("userId") ?: return@composable
+        val isEmailVerified by sessionViewModel.isEmailVerified.collectAsStateWithLifecycle()
         PublicProfileScreen(
             targetUserId = userId,
             onBack = { navController.popBackStack() },
-            isCurrentUserVerified = sessionViewModel.isEmailVerified.value,
+            isCurrentUserVerified = isEmailVerified,
             onMessageClick = { targetUserId -> navController.navigate(Screen.StartChat(targetUserId).route) }
         )
     }

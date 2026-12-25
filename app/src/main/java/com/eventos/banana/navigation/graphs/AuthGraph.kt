@@ -1,4 +1,5 @@
 package com.eventos.banana.navigation.graphs
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import android.content.SharedPreferences
 import androidx.compose.runtime.*
@@ -55,9 +56,9 @@ fun NavGraphBuilder.authGraph(
         popEnterTransition = { slideInHorizontally(initialOffsetX = { -it }) },
         popExitTransition = { slideOutHorizontally(targetOffsetX = { it }) }
     ) {
-        val loginUiState by sessionViewModel.loginUiState.collectAsState()
-        val registerUiState by sessionViewModel.registerUiState.collectAsState()
-        val hasBiometric by sessionViewModel.hasBiometricCredentials.collectAsState()
+        val loginUiState by sessionViewModel.loginUiState.collectAsStateWithLifecycle()
+        val registerUiState by sessionViewModel.registerUiState.collectAsStateWithLifecycle()
+        val hasBiometric by sessionViewModel.hasBiometricCredentials.collectAsStateWithLifecycle()
         val context = androidx.compose.ui.platform.LocalContext.current
         var pendingEnableBiometric by remember { mutableStateOf(false) }
         

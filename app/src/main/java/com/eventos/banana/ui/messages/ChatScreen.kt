@@ -1,4 +1,5 @@
 package com.eventos.banana.ui.messages
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -112,24 +113,25 @@ fun ChatScreen(
     
     // Edit Message Dialog State
     var editingMessage by remember { mutableStateOf<Message?>(null) }
-    if (editingMessage != null) {
+    val messageBeingEdited = editingMessage
+    if (messageBeingEdited != null) {
         EditMessageDialog(
-            initialContent = editingMessage!!.content,
+            initialContent = messageBeingEdited.content,
             onDismiss = { editingMessage = null },
             onConfirm = { newContent ->
-                onEditMessage(editingMessage!!.id, editingMessage!!.content, newContent)
+                onEditMessage(messageBeingEdited.id, messageBeingEdited.content, newContent)
                 editingMessage = null
             }
         )
     }
 
     // 🎤 AUDIO & REPLY LOGIC (Migrated to ViewModel)
-    val isRecording by viewModel.isRecording.collectAsState()
-    val playingMessageId by viewModel.playingMessageId.collectAsState()
-    val amplitudes by viewModel.amplitudes.collectAsState()
-    val isSendingAudio by viewModel.isSendingAudio.collectAsState()
-    val pendingAudioBytes by viewModel.pendingAudioBytes.collectAsState()
-    val pendingAudioDuration by viewModel.pendingAudioDuration.collectAsState()
+    val isRecording by viewModel.isRecording.collectAsStateWithLifecycle()
+    val playingMessageId by viewModel.playingMessageId.collectAsStateWithLifecycle()
+    val amplitudes by viewModel.amplitudes.collectAsStateWithLifecycle()
+    val isSendingAudio by viewModel.isSendingAudio.collectAsStateWithLifecycle()
+    val pendingAudioBytes by viewModel.pendingAudioBytes.collectAsStateWithLifecycle()
+    val pendingAudioDuration by viewModel.pendingAudioDuration.collectAsStateWithLifecycle()
     var recordingDuration by remember { mutableLongStateOf(0L) }
     var replyingTo by remember { mutableStateOf<Message?>(null) }
     val scope = rememberCoroutineScope()

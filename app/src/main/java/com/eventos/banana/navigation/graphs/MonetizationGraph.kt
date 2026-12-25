@@ -1,4 +1,5 @@
 package com.eventos.banana.navigation.graphs
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import androidx.compose.runtime.*
 import androidx.navigation.*
@@ -24,7 +25,7 @@ fun NavGraphBuilder.monetizationGraph(
     }
 
     composable(Screen.AppIcons.route) {
-        val profileUiState by sessionViewModel.profileUiState.collectAsState()
+        val profileUiState by sessionViewModel.profileUiState.collectAsStateWithLifecycle()
         val isGold = profileUiState.profile?.isGold ?: false
         AppIconSelectorScreen(
             isGold = isGold,

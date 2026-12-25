@@ -1,4 +1,5 @@
 package com.eventos.banana.navigation.graphs
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import androidx.compose.runtime.*
 import androidx.navigation.*
@@ -38,8 +39,8 @@ fun NavGraphBuilder.eventGraph(
                 backStackEntry.savedStateHandle.remove<ExactLocation>("location_result")
             }
         }
-        val formState by vm.formState.collectAsState()
-        val profileUiState by sessionViewModel.profileUiState.collectAsState()
+        val formState by vm.formState.collectAsStateWithLifecycle()
+        val profileUiState by sessionViewModel.profileUiState.collectAsStateWithLifecycle()
         CreateEventScreen(
             creatorId = sessionViewModel.currentUserId(),
             isIdentityVerified = profileUiState.profile?.identityVerified ?: false,
@@ -111,16 +112,17 @@ fun NavGraphBuilder.eventGraph(
             creationCallback = { factory -> factory.create(eventId) }
         )
         val billingViewModel: BillingViewModel = hiltViewModel()
-        val profileUiState by sessionViewModel.profileUiState.collectAsState()
+        val profileUiState by sessionViewModel.profileUiState.collectAsStateWithLifecycle()
+        val isEmailVerified by sessionViewModel.isEmailVerified.collectAsStateWithLifecycle()
         val credits = profileUiState.profile?.ratingCredits ?: 0
-        val uiState by vm.uiState.collectAsState()
-        val isSaved by vm.isSaved.collectAsState()
-        val hasAttended by vm.hasAttended.collectAsState()
-        val checkInState by vm.checkInState.collectAsState()
-        val actionState by vm.actionState.collectAsState()
-        val submissionState by vm.joinSubmissionState.collectAsState()
-        val adUnlockState by vm.adUnlockState.collectAsState()
-        val newRequestAlert by vm.newRequestAlert.collectAsState()
+        val uiState by vm.uiState.collectAsStateWithLifecycle()
+        val isSaved by vm.isSaved.collectAsStateWithLifecycle()
+        val hasAttended by vm.hasAttended.collectAsStateWithLifecycle()
+        val checkInState by vm.checkInState.collectAsStateWithLifecycle()
+        val actionState by vm.actionState.collectAsStateWithLifecycle()
+        val submissionState by vm.joinSubmissionState.collectAsStateWithLifecycle()
+        val adUnlockState by vm.adUnlockState.collectAsStateWithLifecycle()
+        val newRequestAlert by vm.newRequestAlert.collectAsStateWithLifecycle()
 
         val context = androidx.compose.ui.platform.LocalContext.current
 
@@ -153,7 +155,7 @@ fun NavGraphBuilder.eventGraph(
         EventDetailRoute(
             uiState = uiState,
             currentUserId = sessionViewModel.currentUserId(),
-            isEmailVerified = sessionViewModel.isEmailVerified.value,
+            isEmailVerified = isEmailVerified,
             initialTab = initialTab,
             sharedTransitionScope = sharedTransitionScope,
             animatedVisibilityScope = this,
@@ -230,9 +232,9 @@ fun NavGraphBuilder.eventGraph(
         val vm: EventDetailViewModel = hiltViewModel<EventDetailViewModel, EventDetailViewModel.Factory>(
             creationCallback = { factory -> factory.create(eventId) }
         )
-        val uiState by vm.uiState.collectAsState()
-        val submissionState by vm.joinSubmissionState.collectAsState()
-        val adUnlockState by vm.adUnlockState.collectAsState()
+        val uiState by vm.uiState.collectAsStateWithLifecycle()
+        val submissionState by vm.joinSubmissionState.collectAsStateWithLifecycle()
+        val adUnlockState by vm.adUnlockState.collectAsStateWithLifecycle()
         val activity = LocalActivity.current
 
         LaunchedEffect(submissionState) {
@@ -409,7 +411,7 @@ fun NavGraphBuilder.eventGraph(
         val vm: RateUserViewModel = hiltViewModel<RateUserViewModel, RateUserViewModel.Factory>(
             creationCallback = { factory -> factory.create(targetUserId, eventId, sessionViewModel.currentUserId()) }
         )
-        val uiState by vm.uiState.collectAsState()
+        val uiState by vm.uiState.collectAsStateWithLifecycle()
         RateUserScreen(
             uiState = uiState,
             onSubmit = vm::submitRating,

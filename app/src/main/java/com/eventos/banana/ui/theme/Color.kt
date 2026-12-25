@@ -20,9 +20,12 @@ val DarkSurfaceVariant = Color(0xFF1A1A1A)
 val DarkOnBackground = Color(0xFFFFFFFF)
 val DarkGold = Color(0xFFFFD600)
 
-// Light Theme
+// Light Theme (contraste WCAG AA+ sobre fondo blanco)
 val LightOnBackground = Color(0xFF1A1A1A)
-val LightTertiary = Color(0xFFC5A000)
+val LightPrimary = Color(0xFF7A5900)
+val LightSecondary = Color(0xFF006A6A)
+val LightTertiary = Color(0xFF6E5200)
+val LightError = Color(0xFFB3261E)
 
-// Error
+// Error (fondos oscuros)
 val ErrorSoft = Color(0xFFE57373)

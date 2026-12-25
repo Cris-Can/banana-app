@@ -1,4 +1,5 @@
 package com.eventos.banana.ui.settings
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,7 +16,7 @@ fun SettingsRedeemSection(
     viewModel: SettingsRedeemViewModel = hiltViewModel()
 ) {
     var redeemCode by remember { mutableStateOf("") }
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     SettingsSection(title = stringResource(com.eventos.banana.R.string.settings_invite_code)) {
         Column(

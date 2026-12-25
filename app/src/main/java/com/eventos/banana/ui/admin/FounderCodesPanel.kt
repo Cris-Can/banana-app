@@ -31,11 +31,12 @@ fun FounderCodesPanel(
             Text("Gestión de Invitaciones", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
 
-            if (toolsState.generatedCode != null) {
+            val generatedCode = toolsState.generatedCode
+            if (generatedCode != null) {
                 Text("Nuevo Código Founder Generado:", style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = toolsState.generatedCode!!,
+                    text = generatedCode,
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold

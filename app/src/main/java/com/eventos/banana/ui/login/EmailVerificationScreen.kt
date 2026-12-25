@@ -1,4 +1,5 @@
 package com.eventos.banana.ui.login
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -26,7 +27,7 @@ fun EmailVerificationScreen(
     var isPolling by remember { mutableStateOf(false) }
     
     // Watch for verification result feedback
-    val sendVerificationMessage by sessionViewModel.sendVerificationMessage.collectAsState()
+    val sendVerificationMessage by sessionViewModel.sendVerificationMessage.collectAsStateWithLifecycle()
     LaunchedEffect(sendVerificationMessage) {
         sendVerificationMessage?.let {
             message = it
@@ -34,7 +35,7 @@ fun EmailVerificationScreen(
         }
     }
     
-    val isEmailVerified by sessionViewModel.isEmailVerified.collectAsState()
+    val isEmailVerified by sessionViewModel.isEmailVerified.collectAsStateWithLifecycle()
 
     // Check status on entry
     LaunchedEffect(Unit) {

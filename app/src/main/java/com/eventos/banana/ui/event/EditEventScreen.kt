@@ -1,4 +1,5 @@
 package com.eventos.banana.ui.event
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
@@ -26,7 +27,7 @@ fun EditEventScreen(
     onBack: () -> Unit,
     onSaved: () -> Unit
 ) {
-    val formState by viewModel.formState.collectAsState()
+    val formState by viewModel.formState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 

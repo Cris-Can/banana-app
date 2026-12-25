@@ -1,4 +1,5 @@
 package com.eventos.banana.navigation
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
@@ -45,7 +46,9 @@ fun AppNavigation(
     val sessionViewModel: SessionViewModel = hiltViewModel()
     val notificationViewModel: NotificationViewModel = hiltViewModel()
     val conversationsViewModel: ConversationsViewModel = hiltViewModel()
-    val sessionState by sessionViewModel.sessionState.collectAsState()
+    val sessionState by sessionViewModel.sessionState.collectAsStateWithLifecycle()
+    val isVerificationChecked by sessionViewModel.isVerificationChecked.collectAsStateWithLifecycle()
+    val isEmailVerified by sessionViewModel.isEmailVerified.collectAsStateWithLifecycle()
 
     // 🔒 Cache onboarding state to avoid flash on each session state change
     val hasSeenOnboarding = remember {
@@ -156,15 +159,15 @@ fun AppNavigation(
     // ---------- SESSION REDIRECTION ----------
     val navigator = remember(navController) { Navigator(navController) }
 
-    LaunchedEffect(sessionState, sessionViewModel.isVerificationChecked.value, sessionViewModel.isEmailVerified.value) {
+    LaunchedEffect(sessionState, isVerificationChecked, isEmailVerified) {
         if (sessionState == SessionState.LOADING) return@LaunchedEffect
         if (sessionState == SessionState.AUTHENTICATED) {
-            if (!sessionViewModel.isVerificationChecked.value) return@LaunchedEffect
+            if (!isVerificationChecked) return@LaunchedEffect
         }
         navigator.handleSessionRedirection(
             sessionState = sessionState,
-            isVerificationChecked = sessionViewModel.isVerificationChecked.value,
-            isEmailVerified = sessionViewModel.isEmailVerified.value,
+            isVerificationChecked = isVerificationChecked,
+            isEmailVerified = isEmailVerified,
             hasSeenOnboarding = hasSeenOnboarding.value,
             startDestination = startDestination
         )

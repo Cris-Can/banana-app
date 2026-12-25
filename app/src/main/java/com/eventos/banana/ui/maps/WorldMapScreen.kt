@@ -1,4 +1,5 @@
 package com.eventos.banana.ui.maps
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,8 +34,8 @@ fun WorldMapScreen(
     viewModel: EventListViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
-    val uiState by viewModel.uiState.collectAsState()
-    val searchRadiusKm by viewModel.searchRadiusKm.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val searchRadiusKm by viewModel.searchRadiusKm.collectAsStateWithLifecycle()
 
     // 📍 Camera State
     val cameraPositionState = rememberCameraPositionState {

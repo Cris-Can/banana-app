@@ -1,4 +1,5 @@
 package com.eventos.banana.ui.profile
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import androidx.hilt.navigation.compose.hiltViewModel
 
@@ -60,11 +61,12 @@ fun ProfileScreen(
     onNavigateToIdentityVerification: () -> Unit = {}, // 🪪 Identity Verification
     profileViewModel: ProfileViewModel = hiltViewModel()
 ) {
-    val profileUiState by sessionViewModel.profileUiState.collectAsState()
-    val uiState by profileViewModel.uiState.collectAsState()
+    val profileUiState by sessionViewModel.profileUiState.collectAsStateWithLifecycle()
+    val isEmailVerified by sessionViewModel.isEmailVerified.collectAsStateWithLifecycle()
+    val uiState by profileViewModel.uiState.collectAsStateWithLifecycle()
     
-    val historyEvents by profileViewModel.historyEvents.collectAsState()
-    val savedEvents by profileViewModel.savedEvents.collectAsState()
+    val historyEvents by profileViewModel.historyEvents.collectAsStateWithLifecycle()
+    val savedEvents by profileViewModel.savedEvents.collectAsStateWithLifecycle()
 
     val profile = profileUiState.profile
 
@@ -93,7 +95,7 @@ fun ProfileScreen(
     var viewingImageUrl by remember { mutableStateOf<String?>(null) } // 🔍 Full Screen Viewer State
     
     // 📸 Upload progress
-    val isUploadingPhoto by profileViewModel.isUploadingPhoto.collectAsState()
+    val isUploadingPhoto by profileViewModel.isUploadingPhoto.collectAsStateWithLifecycle()
     var showCoverRatioDialog by remember { mutableStateOf(false) }
 
     // ✂️ Crop launcher — receives cropped image, uploads it
@@ -555,7 +557,7 @@ fun ProfileScreen(
                         )
                     }
                     
-                    if (sessionViewModel.isEmailVerified.value) {
+                    if (isEmailVerified) {
                         Text(
                             stringResource(com.eventos.banana.R.string.profile_verified), 
                             style = MaterialTheme.typography.bodySmall, 

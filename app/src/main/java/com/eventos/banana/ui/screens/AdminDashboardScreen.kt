@@ -1,4 +1,5 @@
 package com.eventos.banana.ui.screens
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -37,9 +38,9 @@ fun AdminDashboardScreen(
     toolsVm: AdminToolsViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
-    val adminState by adminVm.uiState.collectAsState()
-    val extState by externalVm.state.collectAsState()
-    val toolsState by toolsVm.state.collectAsState()
+    val adminState by adminVm.uiState.collectAsStateWithLifecycle()
+    val extState by externalVm.state.collectAsStateWithLifecycle()
+    val toolsState by toolsVm.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val uriHandler = LocalUriHandler.current
     val categorias = listOf(

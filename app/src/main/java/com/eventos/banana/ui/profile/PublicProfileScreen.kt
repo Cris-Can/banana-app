@@ -1,4 +1,5 @@
 package com.eventos.banana.ui.profile
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
@@ -36,7 +37,7 @@ fun PublicProfileScreen(
         creationCallback = { factory -> factory.create(targetUserId) }
     )
 ) {
-    val uiState by viewModel.uiState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     // 🎯 Guide overlay (first visit only)
@@ -47,7 +48,7 @@ fun PublicProfileScreen(
     ) }
 
     // 🛡️ Track blocked state reactively from ViewModel
-    val isBlocked by viewModel.isBlocked.collectAsState()
+    val isBlocked by viewModel.isBlocked.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {

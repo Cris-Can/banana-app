@@ -1,4 +1,5 @@
 package com.eventos.banana.ui.monetization
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -33,7 +34,7 @@ fun BananaGoldScreen(
     onDismiss: () -> Unit,
     onNavigateToIcons: () -> Unit
 ) {
-    val productDetails by billingViewModel.productDetails.collectAsState()
+    val productDetails by billingViewModel.productDetails.collectAsStateWithLifecycle()
     val goldProduct = productDetails[BillingRepository.SUB_BANANA_GOLD]
     
     // Fallback price if loading or offline

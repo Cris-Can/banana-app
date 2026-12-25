@@ -11,7 +11,7 @@ private val SunsetScheme = darkColorScheme(
     primary = SunsetPrimary,
     onPrimary = Color.Black,
     primaryContainer = SunsetPrimaryDim,
-    onPrimaryContainer = Color.White,
+    onPrimaryContainer = Color.Black,
     secondary = SunsetSecondary,
     onSecondary = Color.Black,
     tertiary = SunsetTertiary,
@@ -42,22 +42,24 @@ private val DarkScheme = darkColorScheme(
     error = ErrorSoft
 )
 
-// 3. LIGHT (Clean white with sunset accents)
+// 3. LIGHT (Clean white with accessible sunset accents — WCAG AA+)
 private val LightScheme = lightColorScheme(
-    primary = SunsetPrimary,
-    onPrimary = Color.Black,
+    primary = LightPrimary,
+    onPrimary = Color.White,
     primaryContainer = SunsetPrimaryDim,
-    onPrimaryContainer = Color.White,
-    secondary = SunsetSecondary,
-    onSecondary = Color.Black,
+    onPrimaryContainer = Color.Black,
+    secondary = LightSecondary,
+    onSecondary = Color.White,
     tertiary = LightTertiary,
+    onTertiary = Color.White,
     background = Color.White,
     surface = Color.White,
     onBackground = LightOnBackground,
     onSurface = LightOnBackground,
     surfaceVariant = Color(0xFFE0E0E0),
     onSurfaceVariant = Color(0xFF666666),
-    error = ErrorSoft
+    error = LightError,
+    onError = Color.White
 )
 
 @Composable

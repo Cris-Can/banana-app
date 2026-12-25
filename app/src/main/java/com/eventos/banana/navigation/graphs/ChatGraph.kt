@@ -1,4 +1,5 @@
 package com.eventos.banana.navigation.graphs
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import androidx.compose.runtime.*
 import androidx.navigation.*
@@ -33,9 +34,9 @@ fun NavGraphBuilder.chatGraph(
         val currentUserId = sessionViewModel.currentUserId() ?: ""
         val conversationsFlow = remember(currentUserId) { conversationsViewModel.observeConversations(currentUserId) }
         val conversations by conversationsFlow.collectAsState(initial = emptyList())
-        val userProfiles by conversationsViewModel.profiles.collectAsState()
-        val userRatings by conversationsViewModel.userRatings.collectAsState()
-        val profileUiState by sessionViewModel.profileUiState.collectAsState()
+        val userProfiles by conversationsViewModel.profiles.collectAsStateWithLifecycle()
+        val userRatings by conversationsViewModel.userRatings.collectAsStateWithLifecycle()
+        val profileUiState by sessionViewModel.profileUiState.collectAsStateWithLifecycle()
         val blockedUsers = profileUiState.profile?.blockedUsers ?: emptyList()
         val filteredConversations = remember(conversations, blockedUsers) {
             if (blockedUsers.isEmpty()) {
@@ -73,7 +74,7 @@ fun NavGraphBuilder.chatGraph(
         )
         val context = androidx.compose.ui.platform.LocalContext.current
 
-        val activeConversationId by chatViewModel.activeConversationId.collectAsState()
+        val activeConversationId by chatViewModel.activeConversationId.collectAsStateWithLifecycle()
 
         LaunchedEffect(chatViewModel) {
             chatViewModel.navigateBackEvent.collect {
@@ -100,7 +101,7 @@ fun NavGraphBuilder.chatGraph(
         }.collectAsState(initial = null)
         val chatTheme = remember(conversationDetails) { conversationDetails?.resolveTheme() ?: ConversationTheme() }
         var showThemeDialog by remember { mutableStateOf(false) }
-        val profileUiState by sessionViewModel.profileUiState.collectAsState()
+        val profileUiState by sessionViewModel.profileUiState.collectAsStateWithLifecycle()
         val isPremium = profileUiState.profile?.isGold == true || profileUiState.profile?.isFounder == true
 
         var otherNickname by remember { mutableStateOf("Chat") }

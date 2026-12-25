@@ -1,4 +1,5 @@
 package com.eventos.banana.ui.profile
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -31,8 +32,8 @@ fun ProfileViewsScreen(
     onNavigateToGold: () -> Unit,
     onUserClick: (String) -> Unit
 ) {
-    val views by profileViewModel.profileViews.collectAsState()
-    val uiState by profileViewModel.uiState.collectAsState()
+    val views by profileViewModel.profileViews.collectAsStateWithLifecycle()
+    val uiState by profileViewModel.uiState.collectAsStateWithLifecycle()
 
     LaunchedEffect(currentUserUid) {
         profileViewModel.loadProfileViews(currentUserUid)

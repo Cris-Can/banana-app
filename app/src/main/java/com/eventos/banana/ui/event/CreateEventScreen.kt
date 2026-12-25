@@ -1,4 +1,5 @@
 package com.eventos.banana.ui.event
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
@@ -68,16 +69,18 @@ fun CreateEventScreen(
         sharedPrefs.getBoolean("create_event_guide_seen", false)
     ) }
     // ================= ESTADO (ViewModel) =================
-    val uiState by viewModel.uiState.collectAsState()
-    val formState by viewModel.formState.collectAsState()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val formState by viewModel.formState.collectAsStateWithLifecycle()
+    val formStartAt = formState.startAt
+    val formEndAt = formState.endAt
 
     val scrollState = rememberScrollState()
     var timeError by remember { mutableStateOf<String?>(null) }
 
     // ================= ESTADO DE LÍMITES / ADS =================
-    val adUnlockState by viewModel.adUnlockState.collectAsState()
-    val limitDebugInfo by viewModel.limitDebugInfo.collectAsState()
-    val userLimitStats by viewModel.userLimitStats.collectAsState()
+    val adUnlockState by viewModel.adUnlockState.collectAsStateWithLifecycle()
+    val limitDebugInfo by viewModel.limitDebugInfo.collectAsStateWithLifecycle()
+    val userLimitStats by viewModel.userLimitStats.collectAsStateWithLifecycle()
     var showAdDialog by remember { mutableStateOf(false) }
 
     // Image Picker
@@ -521,13 +524,19 @@ fun CreateEventScreen(
             HorizontalDivider()
 
             Button(
-                enabled = !uiState.isLoading && formState.startAt != null && formState.endAt != null && 
-                          formState.startAt!! < formState.endAt!! && formState.title.isNotBlank() && 
+                enabled = !uiState.isLoading && formStartAt != null && formEndAt != null &&
+                          formStartAt < formEndAt && formState.title.isNotBlank() &&
                           formState.description.isNotBlank() && 
                           formState.address.isNotBlank() && 
                           formState.maxParticipants.toIntOrNull()?.let { it > 0 } == true &&
                           formState.exactLocation != null,
                 onClick = {
+                    val currentStartAt = formState.startAt
+                    val currentEndAt = formState.endAt
+                    if (currentStartAt == null || currentEndAt == null || currentStartAt >= currentEndAt) {
+                        viewModel.updateErrorMessage("La fecha de término debe ser posterior a la de inicio")
+                        return@Button
+                    }
                     val safetyError = com.eventos.banana.util.TextSafetyUtils.validateEventContent(
                         formState.title, formState.description, formState.isAdultContent
                     )
@@ -556,9 +565,9 @@ fun CreateEventScreen(
                                     exactAddress = formState.exactLocation?.address ?: formState.address,
                                     maxParticipants = formState.maxParticipants.toInt(),
                                     isPublic = formState.isPublic,
-                                    startAt = formState.startAt!!,
-                                    endAt = formState.endAt!!,
-                                    eventTimestamp = formState.startAt!!,
+                                    startAt = currentStartAt,
+                                    endAt = currentEndAt,
+                                    eventTimestamp = currentStartAt,
                                     joinQuestions = formState.questions,
                                     notificationRange = formState.notificationRange,
                                     isAdultContent = formState.isAdultContent

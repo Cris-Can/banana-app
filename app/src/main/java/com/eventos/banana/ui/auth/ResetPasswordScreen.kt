@@ -1,4 +1,5 @@
 package com.eventos.banana.ui.auth
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -38,7 +39,7 @@ fun ResetPasswordScreen(
     sessionViewModel: SessionViewModel,
     onNavigateToLogin: () -> Unit
 ) {
-    val confirmResetState by sessionViewModel.confirmResetState.collectAsState()
+    val confirmResetState by sessionViewModel.confirmResetState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
 

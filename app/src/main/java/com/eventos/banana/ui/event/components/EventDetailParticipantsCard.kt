@@ -168,18 +168,19 @@ fun EventDetailParticipantsCard(
         }
     }
 
-    if (showRemoveDialog && participantToRemove != null) {
+    val participantPendingRemoval = participantToRemove
+    if (showRemoveDialog && participantPendingRemoval != null) {
         AlertDialog(
             onDismissRequest = {
                 showRemoveDialog = false
                 participantToRemove = null
             },
             title = { Text("Eliminar participante") },
-            text = { Text("\u00BFEliminar a @${participantToRemove!!.second} del evento?") },
+            text = { Text("\u00BFEliminar a @${participantPendingRemoval.second} del evento?") },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        onRemoveParticipant(participantToRemove!!.first)
+                        onRemoveParticipant(participantPendingRemoval.first)
                         showRemoveDialog = false
                         participantToRemove = null
                     }

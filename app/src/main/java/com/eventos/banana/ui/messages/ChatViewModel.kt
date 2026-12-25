@@ -377,8 +377,13 @@ class ChatViewModel @AssistedInject constructor(
     fun reportOtherUser(otherUserId: String, reason: String) {
         viewModelScope.launch {
             try {
-                userRepository.reportUser(currentUserId, otherUserId, reason)
-                _snackbarEvent.tryEmit("✅ Usuario reportado")
+                val result = userRepository.reportUser(currentUserId, otherUserId, reason)
+                if (result.isSuccess) {
+                    _snackbarEvent.tryEmit("✅ Usuario reportado")
+                } else {
+                    result.exceptionOrNull()?.let { AppLogger.e(it, "reportOtherUser failed") }
+                    _snackbarEvent.tryEmit("❌ No se pudo reportar al usuario")
+                }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 AppLogger.e(e, "reportOtherUser error")
@@ -390,9 +395,14 @@ class ChatViewModel @AssistedInject constructor(
     fun blockOtherUser(otherUserId: String) {
         viewModelScope.launch {
             try {
-                userRepository.blockUser(currentUserId, otherUserId)
-                _snackbarEvent.tryEmit("🚫 Usuario bloqueado")
-                _navigateBackEvent.tryEmit(Unit)
+                val result = userRepository.blockUser(currentUserId, otherUserId)
+                if (result.isSuccess) {
+                    _snackbarEvent.tryEmit("🚫 Usuario bloqueado")
+                    _navigateBackEvent.tryEmit(Unit)
+                } else {
+                    result.exceptionOrNull()?.let { AppLogger.e(it, "blockOtherUser failed") }
+                    _snackbarEvent.tryEmit("❌ No se pudo bloquear al usuario")
+                }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 AppLogger.e(e, "blockOtherUser error")

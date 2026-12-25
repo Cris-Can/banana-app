@@ -108,6 +108,17 @@ export const recordAdWatchSecure = onCall(async (request) => {
         updates.lastAdWatchRequestId = requestId;
       }
       tx.update(userRef, updates);
+      // Fase 2 (Opción B): espejo en users/{uid}/private/data (sin lastAdWatchRequestId si no aplica).
+      const privateUpdates: Record<string, unknown> = {
+        adEventsUnlocked: unlockedCount,
+        adsWatchedProgress: progress,
+      };
+      if (shouldResetCycle) {
+        privateUpdates.currentCycleStartDate = now;
+        privateUpdates.eventsCreatedInCycle = 0;
+        privateUpdates.joinRequestsInCycle = 0;
+      }
+      tx.set(userRef.collection("private").doc("data"), privateUpdates, { merge: true });
 
       return { unlocked, progress, capped: false };
     });

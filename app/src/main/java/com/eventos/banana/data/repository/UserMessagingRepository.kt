@@ -2,7 +2,9 @@ package com.eventos.banana.data.repository
 
 import com.eventos.banana.domain.model.UserProfile
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.CancellationException
@@ -16,6 +18,42 @@ class UserMessagingRepository @Inject constructor(
 ) {
     private val users = firestore.collection("users")
 
+    private fun privateDataDocument(userId: String) =
+        users.document(userId).collection("private").document("data")
+
+    private suspend fun syncUserPrivateData(userId: String, fields: Map<String, Any?>) {
+        if (fields.isEmpty()) return
+        try {
+            privateDataDocument(userId).set(fields, SetOptions.merge()).await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLogger.w("UserMessagingRepository", "No se pudo sincronizar users/$userId/private/data: ${e.message}")
+        }
+    }
+
+    private suspend fun readPrivateFcmToken(userId: String, source: Source): String? {
+        return try {
+            val snapshot = privateDataDocument(userId).get(source).await()
+            if (snapshot.exists()) snapshot.getString("fcmToken") else null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseFirestoreException) {
+            when (e.code) {
+                FirebaseFirestoreException.Code.PERMISSION_DENIED,
+                FirebaseFirestoreException.Code.UNAUTHENTICATED,
+                FirebaseFirestoreException.Code.NOT_FOUND -> null
+                else -> {
+                    AppLogger.w("UserMessagingRepository", "Error leyendo fcmToken privado: ${e.message}")
+                    null
+                }
+            }
+        } catch (e: Exception) {
+            AppLogger.w("UserMessagingRepository", "Error inesperado leyendo fcmToken privado: ${e.message}")
+            null
+        }
+    }
+
     suspend fun saveFcmToken(userId: String, token: String) {
         users.document(userId)
             .set(
@@ -25,6 +63,7 @@ class UserMessagingRepository @Inject constructor(
                 SetOptions.merge()
             )
             .await()
+        syncUserPrivateData(userId, mapOf("fcmToken" to token))
     }
 
     suspend fun verifyAndSyncFcmToken(userId: String) {
@@ -33,11 +72,12 @@ class UserMessagingRepository @Inject constructor(
             val deviceToken = FirebaseMessaging.getInstance()
                 .token.await()
 
-            // 2. Get stored token from Firestore (from cache first, fast)
-            val storedToken = users.document(userId)
-                .get(com.google.firebase.firestore.Source.CACHE)
-                .await()
-                .getString("fcmToken")
+            // 2. Get stored token (private/data primero, fallback a raíz; cache first)
+            val storedToken = readPrivateFcmToken(userId, Source.CACHE)
+                ?: users.document(userId)
+                    .get(Source.CACHE)
+                    .await()
+                    .getString("fcmToken")
 
             // 3. Compare and sync if different
             if (deviceToken != storedToken) {
@@ -85,10 +125,12 @@ class UserMessagingRepository @Inject constructor(
 
     suspend fun updateNotifyEventsByCommune(uid: String, enabled: Boolean) {
         users.document(uid).update("notifyEventsByCommune", enabled).await()
+        syncUserPrivateData(uid, mapOf("notifyEventsByCommune" to enabled))
     }
 
     suspend fun updateNotifyEventWall(uid: String, enabled: Boolean) {
         users.document(uid).update("notifyEventWall", enabled).await()
+        syncUserPrivateData(uid, mapOf("notifyEventWall" to enabled))
     }
 
     suspend fun syncNotificationTopics(profile: UserProfile) {
@@ -115,6 +157,7 @@ class UserMessagingRepository @Inject constructor(
 
     suspend fun updateSubscribedCategories(uid: String, categories: List<String>, oldCategories: List<String>) {
         users.document(uid).update("subscribedCategories", categories).await()
+        syncUserPrivateData(uid, mapOf("subscribedCategories" to categories))
 
         categories.filter { !oldCategories.contains(it) }.forEach { topic ->
             FirebaseMessaging.getInstance().subscribeToTopic(topic).await()

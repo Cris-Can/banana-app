@@ -177,6 +177,13 @@ export const approveExternalEvent = onCall({ secrets: [placesApiKey] }, async (r
   };
 
   await eventRef.set(eventData);
+  await eventRef.collection("private").doc("access").set({
+    exactLatitude: eventData.exactLatitude,
+    exactLongitude: eventData.exactLongitude,
+    exactAddress: eventData.exactAddress,
+    rejectedParticipants: [],
+    pendingCollaboratorInvites: [],
+  }, { merge: true });
 
   await pendingRef.update({
     status: "approved",
@@ -299,6 +306,13 @@ export const publishExternalEvent = onCall(async (request) => {
     notifyEventsByCommune: false,
     sourceUrl: input.url || null,
   });
+  await eventRef.collection("private").doc("access").set({
+    exactLatitude: input.latitude,
+    exactLongitude: input.longitude,
+    exactAddress: input.address || input.commune,
+    rejectedParticipants: [],
+    pendingCollaboratorInvites: [],
+  }, { merge: true });
 
   console.log(`[EXTERNAL] Manual event created: ${eventId} - "${title}"`);
 

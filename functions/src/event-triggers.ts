@@ -419,9 +419,15 @@ export const onParticipantApproved = onDocumentUpdated(
       });
     }
     for (const uid of joinCountIncrements) {
-      batch.update(db.collection("users").doc(uid), {
+      const userRef = db.collection("users").doc(uid);
+      batch.update(userRef, {
         joinRequestsInCycle: admin.firestore.FieldValue.increment(1),
       });
+      batch.set(
+        userRef.collection("private").doc("data"),
+        { joinRequestsInCycle: admin.firestore.FieldValue.increment(1) },
+        { merge: true }
+      );
     }
 
     try {
@@ -476,12 +482,19 @@ export const onEventCreatedValidation = onDocumentCreated(
         const subscriptionType = userData.subscriptionType || "FREE";
         const isFounder = userData.isFounder === true;
 
+        const privateRef = userRef.collection("private").doc("data");
+
         // Gold/Founder: unlimited
         if (subscriptionType === "GOLD" || subscriptionType === "FOUNDER" || isFounder) {
           transaction.update(userRef, {
             eventsCreatedInCycle: admin.firestore.FieldValue.increment(1),
             eventsCreatedLifetime: admin.firestore.FieldValue.increment(1),
           });
+          transaction.set(
+            privateRef,
+            { eventsCreatedInCycle: admin.firestore.FieldValue.increment(1) },
+            { merge: true }
+          );
           console.log(`Event ${eventId} created by premium user ${creatorId}`);
           return;
         }
@@ -505,6 +518,17 @@ export const onEventCreatedValidation = onDocumentCreated(
             adsWatchedProgress: 0,
             eventsCreatedLifetime: admin.firestore.FieldValue.increment(1),
           });
+          transaction.set(
+            privateRef,
+            {
+              currentCycleStartDate: now,
+              eventsCreatedInCycle: 1,
+              joinRequestsInCycle: 0,
+              adEventsUnlocked: 0,
+              adsWatchedProgress: 0,
+            },
+            { merge: true }
+          );
           console.log(`Cycle reset + event created for ${creatorId}`);
           return;
         }
@@ -526,6 +550,11 @@ export const onEventCreatedValidation = onDocumentCreated(
           eventsCreatedInCycle: admin.firestore.FieldValue.increment(1),
           eventsCreatedLifetime: admin.firestore.FieldValue.increment(1),
         });
+        transaction.set(
+          privateRef,
+          { eventsCreatedInCycle: admin.firestore.FieldValue.increment(1) },
+          { merge: true }
+        );
         console.log(`Event ${eventId} created. Count: ${eventsCreated + 1}/${effectiveLimit}`);
       });
 

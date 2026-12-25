@@ -50,7 +50,9 @@ export const boostEventWithCredit = onCall(async (request) => {
       }
 
       const boostExpiry = now + BOOST_DURATION_MS;
+      const privateRef = userRef.collection("private").doc("data");
       tx.update(userRef, { ratingCredits: credits - 1 });
+      tx.set(privateRef, { ratingCredits: credits - 1 }, { merge: true });
       tx.update(eventRef, {
         isBoosted: true,
         boostExpiry,
@@ -104,7 +106,9 @@ export const anonymizeRatingSecure = onCall(async (request) => {
         throw new HttpsError("failed-precondition", "No hay créditos suficientes.");
       }
 
+      const privateRef = userRef.collection("private").doc("data");
       tx.update(userRef, { ratingCredits: credits - 1 });
+      tx.set(privateRef, { ratingCredits: credits - 1 }, { merge: true });
       tx.update(ratingRef, { isAnonymous: true });
     });
 
@@ -156,10 +160,15 @@ export const revealRatingSecure = onCall(async (request) => {
         throw new HttpsError("failed-precondition", "Ya revelaste esta calificación.");
       }
 
+      const privateRef = userRef.collection("private").doc("data");
       tx.update(userRef, {
         ratingCredits: credits - 1,
         revealedRatingIds: admin.firestore.FieldValue.arrayUnion(ratingId),
       });
+      tx.set(privateRef, {
+        ratingCredits: credits - 1,
+        revealedRatingIds: admin.firestore.FieldValue.arrayUnion(ratingId),
+      }, { merge: true });
     });
 
     return { success: true };

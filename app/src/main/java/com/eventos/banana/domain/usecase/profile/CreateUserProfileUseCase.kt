@@ -27,7 +27,42 @@ class CreateUserProfileUseCase @Inject constructor(
                 .document(profile.uid)
                 .set(profile)
                 .await()
-            
+
+            // Dual-write: campos privados iniciales permitidos por regla (sin campos protegidos).
+            try {
+                firestore.collection("users")
+                    .document(profile.uid)
+                    .collection("private")
+                    .document("data")
+                    .set(
+                        mapOf(
+                            "email" to profile.email,
+                            "birthDate" to profile.birthDate,
+                            "age" to profile.age,
+                            "latitude" to profile.latitude,
+                            "longitude" to profile.longitude,
+                            "searchRadiusKm" to profile.searchRadiusKm,
+                            "fcmToken" to profile.fcmToken,
+                            "blockedUsers" to profile.blockedUsers,
+                            "savedEventIds" to profile.savedEventIds,
+                            "invitationCode" to profile.invitationCode,
+                            "appTheme" to profile.appTheme,
+                            "notifyEventsByCommune" to profile.notifyEventsByCommune,
+                            "notifyEventWall" to profile.notifyEventWall,
+                            "notifyByInterest" to profile.notifyByInterest,
+                            "notificationsReady" to profile.notificationsReady,
+                            "notificationRetentionDays" to profile.notificationRetentionDays,
+                            "subscribedCategories" to profile.subscribedCategories
+                        ),
+                        SetOptions.merge()
+                    )
+                    .await()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.w("CreateUserProfileUC: No se pudo sincronizar users/${profile.uid}/private/data: ${e.message}")
+            }
+
             Result.success(Unit)
         } catch (e: Exception) {
             AppLogger.e(e, "CreateUserProfileUC: Error creando perfil")

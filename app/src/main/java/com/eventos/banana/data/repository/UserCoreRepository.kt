@@ -2,7 +2,9 @@ package com.eventos.banana.data.repository
 
 import com.eventos.banana.domain.model.UserProfile
 import com.eventos.banana.data.remote.model.UserProfileDto
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.tasks.await
@@ -17,10 +19,78 @@ class UserCoreRepository @Inject constructor(
 ) {
     private val users = firestore.collection("users")
 
+    private fun privateDataDocument(uid: String) =
+        users.document(uid).collection("private").document("data")
+
+    private fun isCurrentUser(uid: String): Boolean {
+        return try {
+            FirebaseAuth.getInstance().currentUser?.uid == uid
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun userPrivateData(profile: UserProfile): Map<String, Any?> = mapOf(
+        "email" to profile.email,
+        "birthDate" to profile.birthDate,
+        "age" to profile.age,
+        "latitude" to profile.latitude,
+        "longitude" to profile.longitude,
+        "searchRadiusKm" to profile.searchRadiusKm,
+        "fcmToken" to profile.fcmToken,
+        "blockedUsers" to profile.blockedUsers,
+        "savedEventIds" to profile.savedEventIds,
+        "invitationCode" to profile.invitationCode,
+        "appTheme" to profile.appTheme,
+        "notifyEventsByCommune" to profile.notifyEventsByCommune,
+        "notifyEventWall" to profile.notifyEventWall,
+        "notifyByInterest" to profile.notifyByInterest,
+        "notificationsReady" to profile.notificationsReady,
+        "notificationRetentionDays" to profile.notificationRetentionDays,
+        "subscribedCategories" to profile.subscribedCategories
+    )
+
+    private suspend fun syncUserPrivateData(uid: String, fields: Map<String, Any?>) {
+        if (fields.isEmpty()) return
+        try {
+            privateDataDocument(uid).set(fields, SetOptions.merge()).await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("UserCoreRepository", "No se pudo sincronizar users/$uid/private/data: ${e.message}")
+        }
+    }
+
+    private suspend fun readUserPrivateData(
+        uid: String,
+        source: Source = Source.DEFAULT
+    ): Map<String, Any?>? {
+        return try {
+            val snapshot = privateDataDocument(uid).get(source).await()
+            if (snapshot.exists()) snapshot.data else null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseFirestoreException) {
+            when (e.code) {
+                FirebaseFirestoreException.Code.PERMISSION_DENIED,
+                FirebaseFirestoreException.Code.UNAUTHENTICATED,
+                FirebaseFirestoreException.Code.NOT_FOUND -> null
+                else -> {
+                    android.util.Log.w("UserCoreRepository", "Error leyendo users/$uid/private/data: ${e.message}")
+                    null
+                }
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("UserCoreRepository", "Error inesperado leyendo users/$uid/private/data: ${e.message}")
+            null
+        }
+    }
+
     suspend fun saveUserProfile(profile: UserProfile): Result<Unit> {
         return try {
             val dto = UserProfileDto.fromDomain(profile)
             users.document(profile.uid).set(dto).await()
+            syncUserPrivateData(profile.uid, userPrivateData(profile))
             Result.success(Unit)
         } catch (e: Exception) {
             android.util.Log.e("UserCoreRepository", "Error saving profile", e)
@@ -32,7 +102,11 @@ class UserCoreRepository @Inject constructor(
         return try {
             val source = if (forceRefresh) Source.SERVER else Source.DEFAULT
             val snapshot = users.document(uid).get(source).await()
-            snapshot.toObject(UserProfileDto::class.java)?.toDomain()?.copy(uid = uid)
+            val profile = snapshot.toObject(UserProfileDto::class.java)?.toDomain()?.copy(uid = uid)
+                ?: return null
+            val includePrivate = isCurrentUser(uid)
+            val privateData = if (includePrivate) readUserPrivateData(uid, source) else null
+            mergeUserPrivateProfile(profile, privateData, includePrivate)
         } catch (e: Exception) {
             android.util.Log.e("UserCoreRepository", "Error getting profile for $uid", e)
             null
@@ -66,6 +140,42 @@ class UserCoreRepository @Inject constructor(
     }
 
     fun observeUserProfile(uid: String): Flow<UserProfile> = callbackFlow {
+        val includePrivate = isCurrentUser(uid)
+        var latestRoot: UserProfile? = null
+        var latestPrivateData: Map<String, Any?>? = null
+        var privateSettled = !includePrivate
+
+        fun emitMergedIfReady() {
+            val root = latestRoot ?: return
+            if (!privateSettled) return
+            trySend(mergeUserPrivateProfile(root, latestPrivateData, includePrivate))
+        }
+
+        // Se registra primero private/data para combinarlo con el snapshot raíz.
+        // Para perfiles de otros usuarios ni siquiera se intenta leer.
+        val privateRegistration = if (includePrivate) {
+            privateDataDocument(uid).addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    when (error.code) {
+                        FirebaseFirestoreException.Code.PERMISSION_DENIED,
+                        FirebaseFirestoreException.Code.UNAUTHENTICATED,
+                        FirebaseFirestoreException.Code.NOT_FOUND -> Unit
+                        else -> android.util.Log.w(
+                            "UserCoreRepository",
+                            "Error observando users/$uid/private/data: ${error.message}"
+                        )
+                    }
+                    latestPrivateData = null
+                } else {
+                    latestPrivateData = if (snapshot != null && snapshot.exists()) snapshot.data else null
+                }
+                privateSettled = true
+                emitMergedIfReady()
+            }
+        } else {
+            null
+        }
+
         val registration = users.document(uid).addSnapshotListener { snapshot, error ->
             if (error != null) {
                 close(error)
@@ -77,12 +187,16 @@ class UserCoreRepository @Inject constructor(
             }
             val profile = snapshot.toObject(UserProfileDto::class.java)?.toDomain()?.copy(uid = uid)
             if (profile != null) {
-                trySend(profile)
+                latestRoot = profile
+                emitMergedIfReady()
             } else {
                 android.util.Log.e("UserCoreRepository", "Failed to deserialize profile for uid=$uid, raw data: ${snapshot.data?.keys}")
             }
         }
-        awaitClose { registration.remove() }
+        awaitClose {
+            registration.remove()
+            privateRegistration?.remove()
+        }
     }
 
     suspend fun updateLocation(uid: String, region: String, commune: String, country: String? = null, lat: Double? = null, lng: Double? = null, geohash: String? = null) {
@@ -92,10 +206,15 @@ class UserCoreRepository @Inject constructor(
         if (lng != null) updates["longitude"] = lng
         if (geohash != null) updates["geohash"] = geohash
         users.document(uid).update(updates).await()
+        val privateUpdates = mutableMapOf<String, Any?>()
+        if (lat != null) privateUpdates["latitude"] = lat
+        if (lng != null) privateUpdates["longitude"] = lng
+        syncUserPrivateData(uid, privateUpdates)
     }
 
     suspend fun updateSearchRadius(uid: String, radiusKm: Int) {
         users.document(uid).update("searchRadiusKm", radiusKm).await()
+        syncUserPrivateData(uid, mapOf("searchRadiusKm" to radiusKm))
     }
 
     suspend fun updateVerificationStatus(uid: String, verified: Boolean) {
@@ -112,10 +231,12 @@ class UserCoreRepository @Inject constructor(
 
     suspend fun updateNotificationsReady(uid: String, ready: Boolean) {
         users.document(uid).update("notificationsReady", ready).await()
+        syncUserPrivateData(uid, mapOf("notificationsReady" to ready))
     }
 
     suspend fun updateAppTheme(uid: String, theme: String) {
         users.document(uid).update("appTheme", theme).await()
+        syncUserPrivateData(uid, mapOf("appTheme" to theme))
     }
 
     suspend fun updateProfileVisibility(uid: String, visible: Boolean) {
@@ -124,6 +245,7 @@ class UserCoreRepository @Inject constructor(
 
     suspend fun updateNotificationRetentionDays(uid: String, days: Int) {
         users.document(uid).update("notificationRetentionDays", days).await()
+        syncUserPrivateData(uid, mapOf("notificationRetentionDays" to days))
     }
 
     suspend fun searchUsers(query: String): List<UserProfile> {
@@ -234,4 +356,45 @@ class UserCoreRepository @Inject constructor(
             }
         awaitClose { registration.remove() }
     }
+}
+
+/**
+ * Merge dual-read de perfil: campos definidos en `users/{uid}/private/data` tienen prioridad
+ * sobre la raíz solo cuando [includePrivate] es true (el perfil consultado es del usuario actual).
+ * Campos ausentes o nulos en private conservan el valor legacy de [root].
+ */
+internal fun mergeUserPrivateProfile(
+    root: UserProfile,
+    privateData: Map<String, Any?>?,
+    includePrivate: Boolean
+): UserProfile {
+    if (!includePrivate || privateData == null) return root
+
+    fun stringValue(key: String): String? = privateData[key] as? String
+    fun booleanValue(key: String): Boolean? = privateData[key] as? Boolean
+    fun longValue(key: String): Long? = (privateData[key] as? Number)?.toLong()
+    fun intValue(key: String): Int? = (privateData[key] as? Number)?.toInt()
+    fun doubleValue(key: String): Double? = (privateData[key] as? Number)?.toDouble()
+    fun stringListValue(key: String): List<String>? =
+        (privateData[key] as? List<*>)?.mapNotNull { it as? String }
+
+    return root.copy(
+        email = stringValue("email") ?: root.email,
+        birthDate = longValue("birthDate") ?: root.birthDate,
+        age = intValue("age") ?: root.age,
+        latitude = doubleValue("latitude") ?: root.latitude,
+        longitude = doubleValue("longitude") ?: root.longitude,
+        searchRadiusKm = intValue("searchRadiusKm") ?: root.searchRadiusKm,
+        fcmToken = stringValue("fcmToken") ?: root.fcmToken,
+        blockedUsers = stringListValue("blockedUsers") ?: root.blockedUsers,
+        savedEventIds = stringListValue("savedEventIds") ?: root.savedEventIds,
+        invitationCode = stringValue("invitationCode") ?: root.invitationCode,
+        appTheme = stringValue("appTheme") ?: root.appTheme,
+        notifyEventsByCommune = booleanValue("notifyEventsByCommune") ?: root.notifyEventsByCommune,
+        notifyEventWall = booleanValue("notifyEventWall") ?: root.notifyEventWall,
+        notifyByInterest = booleanValue("notifyByInterest") ?: root.notifyByInterest,
+        notificationsReady = booleanValue("notificationsReady") ?: root.notificationsReady,
+        notificationRetentionDays = intValue("notificationRetentionDays") ?: root.notificationRetentionDays,
+        subscribedCategories = stringListValue("subscribedCategories") ?: root.subscribedCategories
+    )
 }

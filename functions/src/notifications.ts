@@ -16,9 +16,17 @@ async function cleanupInvalidToken(userId: string, error: any) {
   if (error.code && adminCodes.includes(error.code)) {
     console.log(`Cleaning up invalid token for user ${userId} due to ${error.code}`);
     try {
-      await admin.firestore().collection("users").doc(userId).update({
+      const userRef = admin.firestore().collection("users").doc(userId);
+      const batch = admin.firestore().batch();
+      batch.update(userRef, {
         fcmToken: admin.firestore.FieldValue.delete(),
       });
+      batch.set(
+        userRef.collection("private").doc("data"),
+        { fcmToken: admin.firestore.FieldValue.delete() },
+        { merge: true }
+      );
+      await batch.commit();
     } catch (e) {
       console.error(`Failed to delete token for ${userId}`, e);
     }
@@ -40,7 +48,11 @@ export const onNotificationCreated = onDocumentCreated(
     const userId = notification.userId;
 
     const db = admin.firestore();
-    const userSnap = await db.collection("users").doc(userId).get();
+    const userRef = db.collection("users").doc(userId);
+    const [userSnap, privateSnap] = await Promise.all([
+      userRef.get(),
+      userRef.collection("private").doc("data").get(),
+    ]);
 
     if (!userSnap.exists) {
       console.log(`[PUSH_DIAG] Usuario no existe: ${userId}`);
@@ -48,7 +60,8 @@ export const onNotificationCreated = onDocumentCreated(
     }
 
     const userData = userSnap.data();
-    const fcmToken = userData?.fcmToken;
+    const privateToken = privateSnap.exists ? privateSnap.data()?.fcmToken : undefined;
+    const fcmToken = privateToken || userData?.fcmToken;
 
     if (!fcmToken) {
       console.log(`[PUSH_DIAG] Usuario ${userId} (${userData?.nickname || "sin nick"}) NO tiene token FCM.`);

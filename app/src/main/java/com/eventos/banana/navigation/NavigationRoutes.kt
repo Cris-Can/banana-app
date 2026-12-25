@@ -1,5 +1,7 @@
 package com.eventos.banana.navigation
 
+import android.net.Uri
+
 sealed class Screen(val route: String) {
     // Auth
     object Splash : Screen("splash")
@@ -9,7 +11,7 @@ sealed class Screen(val route: String) {
     object Verification : Screen("verification")
     object ResetPassword : Screen("reset_password") {
         const val routePattern = "reset_password?oobCode={oobCode}"
-        fun createRoute(oobCode: String) = "reset_password?oobCode=$oobCode"
+        fun createRoute(oobCode: String) = "reset_password?oobCode=${Uri.encode(oobCode)}"
     }
 
     // Home
@@ -25,30 +27,30 @@ sealed class Screen(val route: String) {
         companion object { const val routePattern = "pick_location?lat={lat}&lng={lng}" }
     }
     data class EventDetail(val eventId: String, val tab: Int = 0) : 
-        Screen("event_detail/$eventId?tab=$tab") {
+        Screen("event_detail/${Uri.encode(eventId)}?tab=$tab") {
         companion object { const val routePattern = "event_detail/{eventId}?tab={tab}" }
     }
-    data class EditEvent(val eventId: String) : Screen("edit_event/$eventId") {
+    data class EditEvent(val eventId: String) : Screen("edit_event/${Uri.encode(eventId)}") {
         companion object { const val routePattern = "edit_event/{eventId}" }
     }
-    data class Questionnaire(val eventId: String) : Screen("questionnaire/$eventId") {
+    data class Questionnaire(val eventId: String) : Screen("questionnaire/${Uri.encode(eventId)}") {
         companion object { const val routePattern = "questionnaire/{eventId}" }
     }
     data class RateParticipants(val eventId: String, val eventType: String, val participantIds: String) : 
-        Screen("rate_participants/$eventId/$eventType/$participantIds") {
+        Screen("rate_participants/${Uri.encode(eventId)}/${Uri.encode(eventType)}/${Uri.encode(participantIds)}") {
         companion object { const val routePattern = "rate_participants/{eventId}/{eventType}/{participantIds}" }
     }
-    data class RateUser(val eventId: String, val targetUserId: String) : Screen("rate_user/$eventId/$targetUserId") {
+    data class RateUser(val eventId: String, val targetUserId: String) : Screen("rate_user/${Uri.encode(eventId)}/${Uri.encode(targetUserId)}") {
         companion object { const val routePattern = "rate_user/{eventId}/{targetUserId}" }
     }
 
     // Profile
     object Leaderboard : Screen("leaderboard")
     object Profile : Screen("profile")
-    data class UserRatings(val userId: String) : Screen("user_ratings/$userId") {
+    data class UserRatings(val userId: String) : Screen("user_ratings/${Uri.encode(userId)}") {
         companion object { const val routePattern = "user_ratings/{userId}" }
     }
-    data class ProfileViews(val userId: String) : Screen("profile_views/$userId") {
+    data class ProfileViews(val userId: String) : Screen("profile_views/${Uri.encode(userId)}") {
         companion object { const val routePattern = "profile_views/{userId}" }
     }
     object Settings : Screen("settings")
@@ -57,7 +59,7 @@ sealed class Screen(val route: String) {
     data class Friends(val tab: Int = 0) : Screen("friends?tab=$tab") {
         companion object { const val routePattern = "friends?tab={tab}" }
     }
-    data class PublicProfile(val userId: String) : Screen("public_profile/$userId") {
+    data class PublicProfile(val userId: String) : Screen("public_profile/${Uri.encode(userId)}") {
         companion object { const val routePattern = "public_profile/{userId}" }
     }
 
@@ -69,10 +71,10 @@ sealed class Screen(val route: String) {
 
     // Chat
     object Conversations : Screen("conversations")
-    data class Chat(val conversationId: String) : Screen("chat/$conversationId") {
+    data class Chat(val conversationId: String) : Screen("chat/${Uri.encode(conversationId)}") {
         companion object { const val routePattern = "chat/{conversationId}" }
     }
-    data class StartChat(val targetUserId: String) : Screen("start_chat/$targetUserId") {
+    data class StartChat(val targetUserId: String) : Screen("start_chat/${Uri.encode(targetUserId)}") {
         companion object { const val routePattern = "start_chat/{targetUserId}" }
     }
 }

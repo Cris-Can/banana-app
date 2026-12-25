@@ -59,7 +59,6 @@ fun NavGraphBuilder.authGraph(
         val registerUiState by sessionViewModel.registerUiState.collectAsState()
         val hasBiometric by sessionViewModel.hasBiometricCredentials.collectAsState()
         val context = androidx.compose.ui.platform.LocalContext.current
-        val coroutineScope = rememberCoroutineScope()
         var pendingEnableBiometric by remember { mutableStateOf(false) }
         
         LoginScreen(

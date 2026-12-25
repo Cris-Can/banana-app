@@ -5,6 +5,7 @@ import com.eventos.banana.data.remote.model.UserProfileDto
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.Query
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -48,6 +49,8 @@ class UserGamificationRepository @Inject constructor(
             val usersList = snapshot.toObjects(UserProfileDto::class.java).map { it.toDomain() }
             val lastVisible = if (snapshot.size() > 0) snapshot.documents[snapshot.size() - 1] else null
             Result.success(Pair(usersList, lastVisible))
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLogger.e("UserGamificationRepo", "Error getting top users by score", e)
             if (e.message?.contains("The query requires an index") == true) {
@@ -82,7 +85,7 @@ class UserGamificationRepository @Inject constructor(
     suspend fun getTopUsersByRating(limit: Int = 20, startAfter: com.google.firebase.firestore.DocumentSnapshot? = null): Result<Pair<List<UserProfile>, com.google.firebase.firestore.DocumentSnapshot?>> {
         return try {
             var query = users
-                .orderBy("score", Query.Direction.DESCENDING)
+                .orderBy("ratingSum", Query.Direction.DESCENDING)
                 .limit(limit.toLong())
                 
             if (startAfter != null) {
@@ -94,6 +97,8 @@ class UserGamificationRepository @Inject constructor(
             val lastVisible = if (snapshot.size() > 0) snapshot.documents[snapshot.size() - 1] else null
             
             Result.success(Pair(usersList, lastVisible))
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLogger.e("UserGamificationRepo", "Error getting top users by rating", e)
             if (e.message?.contains("The query requires an index") == true) {

@@ -7,6 +7,7 @@ import com.eventos.banana.util.AudioRecorderHelper
 import com.eventos.banana.util.LocationHelper
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.PersistentCacheSettings
 import com.google.firebase.firestore.firestoreSettings
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.storage.FirebaseStorage
@@ -50,7 +51,7 @@ object AppModule {
     fun provideFirestore(): FirebaseFirestore {
         val firestore = FirebaseFirestore.getInstance()
         val settings = firestoreSettings {
-            isPersistenceEnabled = true
+            setLocalCacheSettings(PersistentCacheSettings.newBuilder().build())
         }
         firestore.firestoreSettings = settings
         return firestore

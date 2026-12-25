@@ -75,7 +75,7 @@ fun NavGraphBuilder.profileGraph(
             viewModel = vm,
             billingViewModel = billingViewModel,
             onBack = { navController.popBackStack() },
-            onNavigateToGold = { navController.navigate("gold") }
+            onNavigateToGold = { navController.navigate(Screen.Gold.route) }
         )
     }
 
@@ -93,8 +93,8 @@ fun NavGraphBuilder.profileGraph(
             currentUserUid = sessionViewModel.currentUserId() ?: "",
             isGold = isGold,
             onBack = { navController.popBackStack() },
-            onNavigateToGold = { navController.navigate("gold") },
-            onUserClick = { userId -> navController.navigate("public_profile/$userId") }
+            onNavigateToGold = { navController.navigate(Screen.Gold.route) },
+            onUserClick = { userId -> navController.navigate(Screen.PublicProfile(userId).route) }
         )
     }
 
@@ -120,8 +120,10 @@ fun NavGraphBuilder.profileGraph(
             onGuideReset = {
                 com.eventos.banana.ui.guide.GuidePreferences(context).resetAllGuides()
                 val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-                intent?.addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                context.startActivity(intent)
+                if (intent != null) {
+                    intent.addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    context.startActivity(intent)
+                }
             },
             userProfile = profileUiState.profile,
             onUpdateTheme = { theme -> 
@@ -186,6 +188,14 @@ fun NavGraphBuilder.profileGraph(
 
     // ---------- ADMIN DASHBOARD ----------
     composable(Screen.AdminDashboard.route) { backStackEntry ->
+        val profileUiState by sessionViewModel.profileUiState.collectAsState()
+        val isAdmin = profileUiState.profile?.admin == true
+        if (!isAdmin) {
+            LaunchedEffect(Unit) {
+                navController.popBackStack()
+            }
+            return@composable
+        }
         val adminVm: AdminDashboardViewModel = hiltViewModel()
         val externalVm: ExternalEventsViewModel = hiltViewModel()
         val toolsVm: AdminToolsViewModel = hiltViewModel()

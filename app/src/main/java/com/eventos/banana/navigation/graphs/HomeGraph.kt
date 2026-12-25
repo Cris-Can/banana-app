@@ -67,16 +67,17 @@ fun NavGraphBuilder.homeGraph(
             currentUserId = sessionViewModel.currentUserId() ?: "",
             isIdentityVerified = profileUiState.profile?.identityVerified ?: false,
             onBack = { navController.popBackStack() },
-            onEventClick = { eventId -> navController.navigate("event_detail/$eventId") }
+            onEventClick = { eventId -> navController.navigate(Screen.EventDetail(eventId).route) }
         )
     }
 
     composable(Screen.Notifications.route) {
-        val notificationViewModel: NotificationViewModel = hiltViewModel()
         val userId = sessionViewModel.currentUserId()
-        LaunchedEffect(Unit) {
-            notificationViewModel.start(userId)
-            notificationViewModel.markAllAsRead(userId)
+        LaunchedEffect(userId) {
+            if (!userId.isNullOrBlank()) {
+                notificationViewModel.start(userId)
+                notificationViewModel.markAllAsRead(userId)
+            }
         }
         val notifications by notificationViewModel.notifications.collectAsState()
         NotificationsScreen(

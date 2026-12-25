@@ -1,5 +1,6 @@
 package com.eventos.banana.data.repository
 
+import com.eventos.banana.core.logging.AppLogger
 import com.eventos.banana.domain.model.UserProfile
 import com.eventos.banana.data.remote.model.UserProfileDto
 import com.google.firebase.auth.FirebaseAuth
@@ -57,7 +58,7 @@ class UserCoreRepository @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            android.util.Log.w("UserCoreRepository", "No se pudo sincronizar users/$uid/private/data: ${e.message}")
+            AppLogger.w("UserCoreRepository", "No se pudo sincronizar users/$uid/private/data: ${e.message}")
         }
     }
 
@@ -76,12 +77,12 @@ class UserCoreRepository @Inject constructor(
                 FirebaseFirestoreException.Code.UNAUTHENTICATED,
                 FirebaseFirestoreException.Code.NOT_FOUND -> null
                 else -> {
-                    android.util.Log.w("UserCoreRepository", "Error leyendo users/$uid/private/data: ${e.message}")
+                    AppLogger.w("UserCoreRepository", "Error leyendo users/$uid/private/data: ${e.message}")
                     null
                 }
             }
         } catch (e: Exception) {
-            android.util.Log.w("UserCoreRepository", "Error inesperado leyendo users/$uid/private/data: ${e.message}")
+            AppLogger.w("UserCoreRepository", "Error inesperado leyendo users/$uid/private/data: ${e.message}")
             null
         }
     }
@@ -92,8 +93,10 @@ class UserCoreRepository @Inject constructor(
             users.document(profile.uid).set(dto).await()
             syncUserPrivateData(profile.uid, userPrivateData(profile))
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            android.util.Log.e("UserCoreRepository", "Error saving profile", e)
+            AppLogger.e("UserCoreRepository", "Error saving profile", e)
             Result.failure(e)
         }
     }
@@ -107,8 +110,10 @@ class UserCoreRepository @Inject constructor(
             val includePrivate = isCurrentUser(uid)
             val privateData = if (includePrivate) readUserPrivateData(uid, source) else null
             mergeUserPrivateProfile(profile, privateData, includePrivate)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            android.util.Log.e("UserCoreRepository", "Error getting profile for $uid", e)
+            AppLogger.e("UserCoreRepository", "Error getting profile for $uid", e)
             null
         }
     }
@@ -130,7 +135,7 @@ class UserCoreRepository @Inject constructor(
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            android.util.Log.e("UserCoreRepository", "Error batch fetching users", e)
+            AppLogger.e("UserCoreRepository", "Error batch fetching users", e)
         }
         return allUsers
     }
@@ -160,7 +165,7 @@ class UserCoreRepository @Inject constructor(
                         FirebaseFirestoreException.Code.PERMISSION_DENIED,
                         FirebaseFirestoreException.Code.UNAUTHENTICATED,
                         FirebaseFirestoreException.Code.NOT_FOUND -> Unit
-                        else -> android.util.Log.w(
+                        else -> AppLogger.w(
                             "UserCoreRepository",
                             "Error observando users/$uid/private/data: ${error.message}"
                         )
@@ -182,7 +187,7 @@ class UserCoreRepository @Inject constructor(
                 return@addSnapshotListener
             }
             if (snapshot == null || !snapshot.exists()) {
-                android.util.Log.w("UserCoreRepository", "Profile document not found for uid=$uid, waiting for creation...")
+                AppLogger.w("UserCoreRepository", "Profile document not found for uid=$uid, waiting for creation...")
                 return@addSnapshotListener
             }
             val profile = snapshot.toObject(UserProfileDto::class.java)?.toDomain()?.copy(uid = uid)
@@ -190,7 +195,7 @@ class UserCoreRepository @Inject constructor(
                 latestRoot = profile
                 emitMergedIfReady()
             } else {
-                android.util.Log.e("UserCoreRepository", "Failed to deserialize profile for uid=$uid, raw data: ${snapshot.data?.keys}")
+                AppLogger.e("UserCoreRepository", "Failed to deserialize profile for uid=$uid, raw data: ${snapshot.data?.keys}")
             }
         }
         awaitClose {
@@ -253,6 +258,8 @@ class UserCoreRepository @Inject constructor(
         return try {
             val snapshot = users.orderBy("nickname").startAt(query).endAt(query + "\uf8ff").limit(20).get().await()
             snapshot.documents.mapNotNull { doc -> doc.toObject(UserProfileDto::class.java)?.toDomain()?.copy(uid = doc.id) }.filter { !it.isShadowBanned() && it.isProfileVisible }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             emptyList()
         }
@@ -264,6 +271,8 @@ class UserCoreRepository @Inject constructor(
                 .whereEqualTo("isProfileVisible", true)
                 .limit(50).get().await()
             snapshot.documents.mapNotNull { doc -> doc.toObject(UserProfileDto::class.java)?.toDomain()?.copy(uid = doc.id) }.filter { it.uid != excludeUid }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             emptyList()
         }
@@ -275,6 +284,8 @@ class UserCoreRepository @Inject constructor(
                 .whereEqualTo("isProfileVisible", true)
                 .limit(50).get().await()
             snapshot.documents.mapNotNull { doc -> doc.toObject(UserProfileDto::class.java)?.toDomain()?.copy(uid = doc.id) }.filter { it.uid != excludeUid }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             emptyList()
         }
@@ -298,8 +309,10 @@ class UserCoreRepository @Inject constructor(
             snapshot.documents.mapNotNull { doc -> 
                 doc.toObject(UserProfileDto::class.java)?.toDomain()?.copy(uid = doc.id) 
             }.filter { it.uid != excludeUid && it.isProfileVisible }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            android.util.Log.e("UserCoreRepository", "Error en búsqueda por proximidad", e)
+            AppLogger.e("UserCoreRepository", "Error en búsqueda por proximidad", e)
             emptyList()
         }
     }
@@ -312,7 +325,8 @@ class UserCoreRepository @Inject constructor(
             .whereEqualTo("ownerId", uid)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    android.util.Log.e("UserCoreRepository", "Error observando friendships V2", error)
+                    AppLogger.e("UserCoreRepository", "Error observando friendships V2", error)
+                    close(error)
                     return@addSnapshotListener
                 }
                 val friendIds = snapshot?.documents?.mapNotNull { it.getString("friendId") } ?: emptyList()
@@ -330,7 +344,8 @@ class UserCoreRepository @Inject constructor(
             .whereEqualTo("status", "pending")
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    android.util.Log.e("UserCoreRepository", "Error observando requests V2", error)
+                    AppLogger.e("UserCoreRepository", "Error observando requests V2", error)
+                    close(error)
                     return@addSnapshotListener
                 }
                 val requesterIds = snapshot?.documents?.mapNotNull { it.getString("senderId") } ?: emptyList()
@@ -348,7 +363,8 @@ class UserCoreRepository @Inject constructor(
             .whereEqualTo("status", "pending")
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    android.util.Log.e("UserCoreRepository", "Error observando sent requests V2", error)
+                    AppLogger.e("UserCoreRepository", "Error observando sent requests V2", error)
+                    close(error)
                     return@addSnapshotListener
                 }
                 val targetIds = snapshot?.documents?.mapNotNull { it.getString("receiverId") } ?: emptyList()
@@ -360,7 +376,7 @@ class UserCoreRepository @Inject constructor(
 
 /**
  * Merge dual-read de perfil: campos definidos en `users/{uid}/private/data` tienen prioridad
- * sobre la raíz solo cuando [includePrivate] es true (el perfil consultado es del usuario actual).
+ * sobre la raíz solo cuando [includePrivate] es true (el perfil consultado es el usuario actual).
  * Campos ausentes o nulos en private conservan el valor legacy de [root].
  */
 internal fun mergeUserPrivateProfile(

@@ -164,37 +164,46 @@ class CreateEventViewModel @Inject constructor(
     
 
     fun watchAd(activity: android.app.Activity, userId: String) {
-        _adUnlockState.value = UnlockState.LoadingAd
-        
-        // Ensure Ad is loaded
-        com.eventos.banana.util.AdMobHelper.loadRewardedAd(activity)
-        
-        // Show Ad
-        com.eventos.banana.util.AdMobHelper.showRewardedAd(
-            activity = activity,
-            onUserEarnedReward = {
-                // Update Repo
-                viewModelScope.launch {
-                    val result = subscriptionRepository.recordAdWatch(userId)
-                    if (result.isSuccess) {
-                         val (unlocked, progress) = result.getOrThrow()
-                         if (progress == 0) { // Reset means we looped -> Unlocked!
-                             _adUnlockState.value = UnlockState.Unlocked
-                             // Re-evaluate create limit (will be done by UI calling createEvent again)
-                         } else {
-                             _adUnlockState.value = UnlockState.Progress(progress, 2)
-                         }
-                    } else {
-                        _adUnlockState.value = UnlockState.Error("Error guardando progreso: ${result.exceptionOrNull()?.message}")
-                    }
-                }
-            },
-            onAdDismissed = {
-                 if (_adUnlockState.value == UnlockState.LoadingAd) {
-                     _adUnlockState.value = UnlockState.Idle // User closed without watching
-                 }
+        viewModelScope.launch {
+            // Pre-check server-side del tope de desbloqueos (ADS_MAX_UNLOCKS).
+            val profile = subscriptionRepository.getUser(userId)
+            if (profile != null && profile.adEventsUnlocked >= com.eventos.banana.util.AppConstants.ADS_MAX_UNLOCKS) {
+                _adUnlockState.value = UnlockState.AlreadyMaxed
+                return@launch
             }
-        )
+
+            _adUnlockState.value = UnlockState.LoadingAd
+
+            // Ensure Ad is loaded
+            com.eventos.banana.util.AdMobHelper.loadRewardedAd(activity)
+
+            // Show Ad
+            com.eventos.banana.util.AdMobHelper.showRewardedAd(
+                activity = activity,
+                onUserEarnedReward = {
+                    // Update Repo (llamada server-side, atómica en el callable)
+                    viewModelScope.launch {
+                        val result = subscriptionRepository.recordAdWatchSecure(userId)
+                        if (result.isSuccess) {
+                            val (unlocked, progress) = result.getOrThrow()
+                            if (progress == 0) { // Reset means we looped -> Unlocked!
+                                _adUnlockState.value = UnlockState.Unlocked
+                                // Re-evaluate create limit (will be done by UI calling createEvent again)
+                            } else {
+                                _adUnlockState.value = UnlockState.Progress(progress, com.eventos.banana.util.AppConstants.ADS_PER_UNLOCK)
+                            }
+                        } else {
+                            _adUnlockState.value = UnlockState.Error("Error guardando progreso: ${result.exceptionOrNull()?.message}")
+                        }
+                    }
+                },
+                onAdDismissed = {
+                     if (_adUnlockState.value == UnlockState.LoadingAd) {
+                         _adUnlockState.value = UnlockState.Idle // User closed without watching
+                     }
+                }
+            )
+        }
     }
 
     fun setDebugSubscription(userId: String, isPremium: Boolean) {

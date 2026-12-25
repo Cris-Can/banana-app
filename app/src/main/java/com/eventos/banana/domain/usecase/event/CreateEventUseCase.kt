@@ -100,9 +100,8 @@ class CreateEventUseCase @Inject constructor(
             val result = eventRepository.createEvent(eventWithGeohash, imageBytes)
             
             if (result.isSuccess) {
-                // 4. Incrementar estadísticas de vida post-creación exitosa
-                // (eventsCreatedInCycle se incrementa automáticamente vía Cloud Functions)
-                userRepository.incrementEventsCreatedLifetime(event.creatorId)
+                // 4. Las estadísticas de vida (eventsCreatedLifetime y eventsCreatedInCycle)
+                // se incrementan server-side vía Cloud Function onEventCreatedValidation.
                 Result.success(Unit)
             } else {
                 result

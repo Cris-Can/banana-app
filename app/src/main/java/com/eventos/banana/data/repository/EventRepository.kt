@@ -8,9 +8,12 @@ import com.eventos.banana.domain.model.*
 import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
 import com.google.firebase.functions.FirebaseFunctions
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -30,6 +33,63 @@ class EventRepository @Inject constructor(
 ) {
 
     private val eventsCollection = firestore.collection("events")
+
+    private companion object {
+        val EVENT_PRIVATE_ACCESS_FIELDS = setOf(
+            "exactLatitude",
+            "exactLongitude",
+            "exactAddress",
+            "rejectedParticipants",
+            "pendingCollaboratorInvites"
+        )
+    }
+
+    private fun privateAccessDocument(eventId: String) =
+        eventsCollection.document(eventId).collection("private").document("access")
+
+    /**
+     * Sincroniza campos privados del evento sin romper la operación principal:
+     * - Visitantes/invitados sin permiso de escritura en private/access (p. ej. aceptar invitación).
+     * - Eventos legacy cuyo documento private/access aún no existe.
+     */
+    private suspend fun syncPrivateAccess(eventId: String, fields: Map<String, Any?>) {
+        if (fields.isEmpty()) return
+        try {
+            privateAccessDocument(eventId).set(fields, SetOptions.merge()).await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseFirestoreException) {
+            AppLogger.w("EventRepository: no se pudo sincronizar private/access ($eventId, ${e.code}): ${e.message}")
+        } catch (e: Exception) {
+            AppLogger.w("EventRepository: error inesperado sincronizando private/access ($eventId): ${e.message}")
+        }
+    }
+
+    /**
+     * Lectura dual de private/access. PERMISSION_DENIED (no miembro), UNAUTHENTICATED o
+     * documento inexistente se toleran con fallback silencioso a los campos raíz de EventDto.
+     */
+    private suspend fun fetchPrivateAccessData(eventId: String): Map<String, Any?>? {
+        return try {
+            val snapshot = privateAccessDocument(eventId).get().await()
+            if (snapshot.exists()) snapshot.data else null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseFirestoreException) {
+            when (e.code) {
+                FirebaseFirestoreException.Code.PERMISSION_DENIED,
+                FirebaseFirestoreException.Code.UNAUTHENTICATED,
+                FirebaseFirestoreException.Code.NOT_FOUND -> null
+                else -> {
+                    AppLogger.w("EventRepository: error leyendo private/access ($eventId, ${e.code}): ${e.message}")
+                    null
+                }
+            }
+        } catch (e: Exception) {
+            AppLogger.w("EventRepository: error inesperado leyendo private/access ($eventId): ${e.message}")
+            null
+        }
+    }
 
     suspend fun createEvent(event: Event, imageBytes: ByteArray? = null): Result<Unit> {
         val rateLimitResult = rateLimitManager.checkRateLimit(RateLimitManager.ACTION_EVENT_CREATION)
@@ -55,11 +115,24 @@ class EventRepository @Inject constructor(
                 createdAt = System.currentTimeMillis(),
                 approvedParticipants = listOf(event.creatorId),
                 pendingRequests = emptyList(),
-                rejectedParticipants = emptyList()
+                rejectedParticipants = emptyList(),
+                pendingCollaboratorInvites = emptyList(),
+                fcmToken = null
             )
 
             val eventDto = EventDto.fromDomain(eventWithId)
             docRef.set(eventDto).await()
+
+            // Fase 2 Opción B: escribir también los campos sensibles en private/access.
+            val privateAccessData = mapOf(
+                "exactLatitude" to eventWithId.exactLatitude,
+                "exactLongitude" to eventWithId.exactLongitude,
+                "exactAddress" to eventWithId.exactAddress,
+                "rejectedParticipants" to emptyList<String>(),
+                "pendingCollaboratorInvites" to emptyList<String>()
+            )
+            docRef.collection("private").document("access")
+                .set(privateAccessData, SetOptions.merge()).await()
         }
     }
 
@@ -69,7 +142,37 @@ class EventRepository @Inject constructor(
     // =========================================================
 
     fun listenToEvent(eventId: String): Flow<Event> = callbackFlow {
-        val listener = eventsCollection.document(eventId)
+        val eventRef = eventsCollection.document(eventId)
+        val privateRef = eventRef.collection("private").document("access")
+        var latestRoot: EventDto? = null
+        var latestPrivateData: Map<String, Any?>? = null
+        var privateSettled = false
+
+        fun emitMergedIfReady() {
+            val root = latestRoot ?: return
+            if (!privateSettled) return
+            trySend(mergeEventWithPrivateAccess(root, latestPrivateData).toDomain())
+        }
+
+        // Se registra primero private/access para combinarlo con el snapshot raíz.
+        // Para no miembros el listener falla con PERMISSION_DENIED: fallback silencioso a raíz.
+        val privateListener = privateRef.addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                if (error.code != FirebaseFirestoreException.Code.PERMISSION_DENIED &&
+                    error.code != FirebaseFirestoreException.Code.UNAUTHENTICATED &&
+                    error.code != FirebaseFirestoreException.Code.NOT_FOUND
+                ) {
+                    AppLogger.w("EventRepository: error observando private/access ($eventId, ${error.code}): ${error.message}")
+                }
+                latestPrivateData = null
+            } else {
+                latestPrivateData = if (snapshot != null && snapshot.exists()) snapshot.data else null
+            }
+            privateSettled = true
+            emitMergedIfReady()
+        }
+
+        val listener = eventRef
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     AppLogger.e(error, "listenToEvent error: ${error.message}")
@@ -82,12 +185,16 @@ class EventRepository @Inject constructor(
                 }
                 val eventDto = snapshot.toObject(EventDto::class.java)
                 if (eventDto != null) {
-                    trySend(eventDto.toDomain())
+                    latestRoot = eventDto
+                    emitMergedIfReady()
                 } else {
                     close(Exception("No se pudo leer el evento"))
                 }
             }
-        awaitClose { listener.remove() }
+        awaitClose {
+            listener.remove()
+            privateListener.remove()
+        }
     }
 
     // =========================================================
@@ -98,7 +205,8 @@ class EventRepository @Inject constructor(
             val snapshot = eventsCollection.document(eventId).get().await()
             val eventDto = snapshot.toObject(EventDto::class.java)
                 ?: throw Exception("Evento no encontrado")
-            eventDto.toDomain()
+            val privateData = fetchPrivateAccessData(eventId)
+            mergeEventWithPrivateAccess(eventDto, privateData).toDomain()
         }
     }
 
@@ -353,6 +461,7 @@ class EventRepository @Inject constructor(
         return safeCall("EventRepository", "rejectParticipant") {
             var eventTitle = ""
             var userNickname = ""
+            var updatedRejectedParticipants: List<String> = emptyList()
 
             val transactionSuccess = firestore.runTransaction { tx ->
                 val ref = eventsCollection.document(eventId)
@@ -370,11 +479,12 @@ class EventRepository @Inject constructor(
 
                 userNickname = safePending.firstOrNull { it.userId == userId }?.userNickname ?: "Usuario"
 
+                updatedRejectedParticipants = (event.rejectedParticipants + userId).distinct()
                 tx.update(
                     ref,
                     mapOf(
                         "pendingRequests" to safePending.filterNot { it.userId == userId },
-                        "rejectedParticipants" to (event.rejectedParticipants + userId).distinct()
+                        "rejectedParticipants" to updatedRejectedParticipants
                     )
                 )
                 true
@@ -383,6 +493,12 @@ class EventRepository @Inject constructor(
             if (!transactionSuccess) {
                 throw Exception("Evento no encontrado")
             }
+
+            // Dual-write: replicar en private/access (merge seguro si el doc aún no existe).
+            syncPrivateAccess(
+                eventId,
+                mapOf("rejectedParticipants" to updatedRejectedParticipants)
+            )
 
             notificationRepository.sendNotification(
                 AppNotification(
@@ -580,6 +696,7 @@ class EventRepository @Inject constructor(
             val currentUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
                 ?: throw Exception("Debes iniciar sesión")
             var validTitle = eventTitle
+            var updatedPendingInvites: List<String> = emptyList()
             val transactionSuccess = firestore.runTransaction { tx ->
                 val ref = eventsCollection.document(eventId)
                 val event = tx.get(ref).toObject(EventDto::class.java)?.toDomain()
@@ -594,12 +711,18 @@ class EventRepository @Inject constructor(
                     throw Exception("El usuario ya fue invitado o es colaborador")
                 }
                 validTitle = event.title
+                updatedPendingInvites = (event.pendingCollaboratorInvites + invitedUserId).distinct()
                 tx.update(ref, "pendingCollaboratorInvites", FieldValue.arrayUnion(invitedUserId))
                 true
             }.await()
             if (!transactionSuccess) {
                 throw Exception("Evento no encontrado")
             }
+            // Dual-write: replicar en private/access (merge seguro si el doc aún no existe).
+            syncPrivateAccess(
+                eventId,
+                mapOf("pendingCollaboratorInvites" to updatedPendingInvites)
+            )
             notificationRepository.sendNotification(
                 AppNotification(
                     userId = invitedUserId,
@@ -629,6 +752,7 @@ class EventRepository @Inject constructor(
             }
             var creatorId = ""
             var eventTitle = ""
+            var updatedPendingInvites: List<String> = emptyList()
             val transactionSuccess = firestore.runTransaction { tx ->
                 val ref = eventsCollection.document(eventId)
                 val event = tx.get(ref).toObject(EventDto::class.java)?.toDomain()
@@ -638,6 +762,7 @@ class EventRepository @Inject constructor(
                 }
                 creatorId = event.creatorId
                 eventTitle = event.title
+                updatedPendingInvites = event.pendingCollaboratorInvites.filterNot { it == userId }
                 tx.update(ref, "collaborators", FieldValue.arrayUnion(userId))
                 tx.update(ref, "pendingCollaboratorInvites", FieldValue.arrayRemove(userId))
                 true
@@ -645,6 +770,12 @@ class EventRepository @Inject constructor(
             if (!transactionSuccess) {
                 throw Exception("Evento no encontrado")
             }
+            // Dual-write best-effort: el invitado puede no tener permiso de update en private/access
+            // según las reglas actuales; el fallback raíz mantiene la operación funcionando.
+            syncPrivateAccess(
+                eventId,
+                mapOf("pendingCollaboratorInvites" to updatedPendingInvites)
+            )
 
             notificationRepository.sendNotification(
                 AppNotification(
@@ -687,7 +818,37 @@ class EventRepository @Inject constructor(
     suspend fun updateEvent(eventId: String, updates: Map<String, Any>): Result<Unit> {
         return safeCall("EventRepository", "updateEvent") {
             eventsCollection.document(eventId).update(updates).await()
+            val privateUpdates = updates.filterKeys { it in EVENT_PRIVATE_ACCESS_FIELDS }
+            if (privateUpdates.isNotEmpty()) {
+                syncPrivateAccess(eventId, privateUpdates)
+            }
         }
     }
 
+}
+
+/**
+ * Merge dual-read: los campos definidos en private/access tienen prioridad sobre la raíz.
+ * Campos ausentes o nulos en private/access conservan el valor legacy de [root].
+ */
+internal fun mergeEventWithPrivateAccess(
+    root: EventDto,
+    privateData: Map<String, Any?>?
+): EventDto {
+    if (privateData == null) return root
+    val exactLatitude = (privateData["exactLatitude"] as? Number)?.toDouble()
+    val exactLongitude = (privateData["exactLongitude"] as? Number)?.toDouble()
+    val exactAddress = privateData["exactAddress"] as? String
+    val rejectedParticipants = (privateData["rejectedParticipants"] as? List<*>)
+        ?.mapNotNull { it as? String }
+    val pendingCollaboratorInvites = (privateData["pendingCollaboratorInvites"] as? List<*>)
+        ?.mapNotNull { it as? String }
+
+    return root.copy(
+        exactLatitude = exactLatitude ?: root.exactLatitude,
+        exactLongitude = exactLongitude ?: root.exactLongitude,
+        exactAddress = exactAddress ?: root.exactAddress,
+        rejectedParticipants = rejectedParticipants ?: root.rejectedParticipants,
+        pendingCollaboratorInvites = pendingCollaboratorInvites ?: root.pendingCollaboratorInvites
+    )
 }

@@ -52,15 +52,8 @@ class ProcessEncounterUseCase @Inject constructor(
 
     private suspend fun recordAttendanceIfNew(eventId: String, userId: String) {
         try {
-            val result = encounterRepository.recordCheckIn(eventId, userId)
-            if (result.isSuccess && result.getOrDefault(false)) {
-                try {
-                    userRepository.incrementEventsAttended(userId)
-                } catch (e: Exception) {
-                    if (e is CancellationException) throw e
-                    AppLogger.e(e, "ProcessEncounterUC: Error incrementing attendance for $userId")
-                }
-            }
+            // La asistencia se incrementa server-side vía Cloud Function onCheckInCreated.
+            encounterRepository.recordCheckIn(eventId, userId)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             AppLogger.e(e, "ProcessEncounterUC: Error updating attendance for $userId")

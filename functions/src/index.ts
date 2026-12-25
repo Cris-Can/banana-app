@@ -11,12 +11,15 @@ export {
   mergeDuplicateConversations,
 } from "./app-integrity-functions";
 export { onRatingCreated, onRatingUpdated } from "./rating-triggers";
+export { recordAdWatchSecure } from "./ad-watch";
+export { migratePrivacySplitBackfill } from "./privacy-migration";
 export {
   onEventCreatedNotifyZone,
   onEventRatableReminder,
   onFeedPostCreated,
   onParticipantApproved,
-  onEventCreatedValidation
+  onEventCreatedValidation,
+  onCheckInCreated
 } from "./event-triggers";
 export { 
   onUserCreated, 

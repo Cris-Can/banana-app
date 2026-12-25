@@ -19,6 +19,7 @@ const RATE_LIMIT_CONFIGS: Record<string, RateLimitConfig> = {
   redeemCodeIP: { maxAttempts: 10, windowMs: 15 * 60 * 1000 }, // 10 attempts per 15 mins (IP)
   socialAction: { maxAttempts: 10, windowMs: 60 * 1000 }, // 10 acciones sociales por minuto
   purchaseValidation: { maxAttempts: 5, windowMs: 60 * 1000 }, // 5 validaciones por minuto
+  adsWatch: { maxAttempts: 5, windowMs: 60 * 1000 }, // 5 verificaciones de anuncio por minuto
 };
 
 /**
@@ -32,6 +33,7 @@ const FAIL_CLOSED_ACTIONS = new Set([
   "redeemCodeIP",
   "sendMessage",
   "purchaseValidation",
+  "adsWatch",
 ]);
 
 /**

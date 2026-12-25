@@ -1,9 +1,13 @@
 package com.eventos.banana.notifications
 
+import android.Manifest
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.eventos.banana.MainActivity
 import com.eventos.banana.R
 import com.eventos.banana.data.repository.UserCoreRepository
@@ -89,6 +93,13 @@ class AppFirebaseMessagingService : FirebaseMessagingService() {
             .setAutoCancel(true)
             .setSound(defaultSoundUri)
             .setContentIntent(pendingIntent)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            AppLogger.w("FCM", "Notificación omitida: permiso POST_NOTIFICATIONS no concedido")
+            return
+        }
 
         NotificationManagerCompat.from(this).notify(System.currentTimeMillis().toInt(), notificationBuilder.build())
     }

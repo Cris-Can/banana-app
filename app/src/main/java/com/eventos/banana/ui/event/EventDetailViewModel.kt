@@ -257,26 +257,26 @@ class EventDetailViewModel @AssistedInject constructor(
     fun watchAd(activity: android.app.Activity, userId: String) {
         viewModelScope.launch {
             val profile = userRepository.getUserProfile(userId)
-            if (profile != null && profile.adEventsUnlocked >= 2) {
+            if (profile != null && profile.adEventsUnlocked >= com.eventos.banana.util.AppConstants.ADS_MAX_UNLOCKS) {
                 _adUnlockState.value = UnlockState.AlreadyMaxed
                 return@launch
             }
 
             _adUnlockState.value = UnlockState.LoadingAd
-            
+
             com.eventos.banana.util.AdMobHelper.loadRewardedAd(activity)
-            
+
             com.eventos.banana.util.AdMobHelper.showRewardedAd(
                 activity = activity,
                 onUserEarnedReward = {
                     viewModelScope.launch {
-                        val result = subscriptionRepository.recordAdWatch(userId)
+                        val result = subscriptionRepository.recordAdWatchSecure(userId)
                         if (result.isSuccess) {
                             val (unlocked, progress) = result.getOrThrow()
                             if (progress == 0) { // Reset means we looped -> Unlocked!
                                 _adUnlockState.value = UnlockState.Unlocked
                             } else {
-                                _adUnlockState.value = UnlockState.Progress(progress, 2)
+                                _adUnlockState.value = UnlockState.Progress(progress, com.eventos.banana.util.AppConstants.ADS_PER_UNLOCK)
                             }
                         } else {
                             _adUnlockState.value = UnlockState.Error("Error guardando progreso: ${result.exceptionOrNull()?.message}")

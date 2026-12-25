@@ -480,6 +480,7 @@ export const onEventCreatedValidation = onDocumentCreated(
         if (subscriptionType === "GOLD" || subscriptionType === "FOUNDER" || isFounder) {
           transaction.update(userRef, {
             eventsCreatedInCycle: admin.firestore.FieldValue.increment(1),
+            eventsCreatedLifetime: admin.firestore.FieldValue.increment(1),
           });
           console.log(`Event ${eventId} created by premium user ${creatorId}`);
           return;
@@ -502,6 +503,7 @@ export const onEventCreatedValidation = onDocumentCreated(
             joinRequestsInCycle: 0,
             adEventsUnlocked: 0,
             adsWatchedProgress: 0,
+            eventsCreatedLifetime: admin.firestore.FieldValue.increment(1),
           });
           console.log(`Cycle reset + event created for ${creatorId}`);
           return;
@@ -522,6 +524,7 @@ export const onEventCreatedValidation = onDocumentCreated(
         // Within limits: increment
         transaction.update(userRef, {
           eventsCreatedInCycle: admin.firestore.FieldValue.increment(1),
+          eventsCreatedLifetime: admin.firestore.FieldValue.increment(1),
         });
         console.log(`Event ${eventId} created. Count: ${eventsCreated + 1}/${effectiveLimit}`);
       });
@@ -559,6 +562,35 @@ export const onEventCreatedValidation = onDocumentCreated(
 
     } catch (error) {
       console.error("Error validating event creation:", error);
+    }
+  }
+);
+
+
+/**
+ * =====================================================
+ * 📊 STATS — INCREMENT eventsAttendedCount
+ * Trigger: When a check-in is created in event_checkins
+ * Action: Increment the user's lifetime attended counter (server-side).
+ * Check-ins are idempotent (one doc per user+event), so each new doc = 1 attendance.
+ * =====================================================
+ */
+export const onCheckInCreated = onDocumentCreated(
+  "event_checkins/{checkInId}",
+  async (event) => {
+    const snapshot = event.data;
+    if (!snapshot) return;
+
+    const data = snapshot.data();
+    const userId = data?.userId;
+    if (!userId || typeof userId !== "string") return;
+
+    try {
+      await db.collection("users").doc(userId).update({
+        eventsAttendedCount: admin.firestore.FieldValue.increment(1),
+      });
+    } catch (error) {
+      console.error("Failed to increment eventsAttendedCount for", userId, error);
     }
   }
 );

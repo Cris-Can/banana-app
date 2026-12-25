@@ -28,17 +28,19 @@ service firebase.storage {
     // Solo el dueño puede escribir, cualquier autenticado puede leer
     match /profileImages/{userId}/{allPaths=**} {
       allow read: if request.auth != null;
-      allow write: if request.auth.uid == userId
+      allow write: if request.auth != null
+                   && request.auth.uid == userId
                    && request.resource.size < 5 * 1024 * 1024
                    && request.resource.contentType.matches('image/.*');
     }
 
     // ── FOTOS DEL FEED/MURO DE EVENTOS (RUTA REAL del código) ──
     // Coincide con FeedRepository.kt: events_feed/{eventId}/{postId}.jpg
-    // Solo miembros/creador del evento pueden subir o reemplazar fotos.
+    // Solo miembros/creador del evento pueden crear fotos nuevas (sin sobrescribir existentes).
     match /events_feed/{eventId}/{postId} {
       allow read: if request.auth != null;
       allow write: if request.auth != null
+                   && resource == null
                    && request.resource.size < 10 * 1024 * 1024
                    && request.resource.contentType.matches('image/.*')
                    && (request.auth.uid == firestore.get(/databases/(default)/documents/events/$(eventId)).data.creatorId
@@ -47,10 +49,11 @@ service firebase.storage {
     }
 
     // ── FOTOS DEL FEED/MURO DE EVENTOS (ruta alternativa) ──
-    // Solo miembros/creador del evento pueden subir o reemplazar fotos.
+    // Solo miembros/creador del evento pueden crear fotos nuevas (sin sobrescribir existentes).
     match /eventPhotos/{eventId}/{postId}/{allPaths=**} {
       allow read: if request.auth != null;
       allow write: if request.auth != null
+                   && resource == null
                    && request.resource.size < 10 * 1024 * 1024
                    && request.resource.contentType.matches('image/.*')
                    && (request.auth.uid == firestore.get(/databases/(default)/documents/events/$(eventId)).data.creatorId
@@ -61,8 +64,9 @@ service firebase.storage {
     // ── UPLOADS TEMPORALES ──
     // Solo el dueño puede leer y escribir
     match /tempUploads/{userId}/{allPaths=**} {
-      allow read: if request.auth.uid == userId;
-      allow write: if request.auth.uid == userId
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if request.auth != null
+                   && request.auth.uid == userId
                    && request.resource.size < 10 * 1024 * 1024;
     }
 
@@ -83,7 +87,8 @@ service firebase.storage {
     match /identityDocs/{userId}/{allPaths=**} {
       allow read: if request.auth != null && (
         request.auth.uid == userId ||
-        firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.admin == true
+        (firestore.exists(/databases/(default)/documents/users/$(request.auth.uid)) &&
+         firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.get('admin', false) == true)
       );
       allow write: if request.auth != null && request.auth.uid == userId
                    && request.resource.size < 10 * 1024 * 1024

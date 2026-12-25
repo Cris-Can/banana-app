@@ -11,10 +11,11 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == event.get('creatorId', '');
     }
 
-    // Chequeo de admin defensivo: si el doc no existe o no tiene el campo, devuelve false.
+    // Chequeo de admin defensivo: valida auth antes de leer el documento.
     function isAdmin() {
-      let user = get(/databases/$(database)/documents/users/$(request.auth.uid));
-      return isSignedIn() && user != null && user.data.get('admin', false) == true;
+      return isSignedIn()
+             && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+             && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('admin', false) == true;
     }
 
     function isEventMember(eventId) {
@@ -23,6 +24,12 @@ service cloud.firestore {
         request.auth.uid in event.data.get('approvedParticipants', []) ||
         request.auth.uid == event.data.get('creatorId', '')
       );
+    }
+
+    function isEventCollaborator(eventId) {
+      let event = get(/databases/$(database)/documents/events/$(eventId));
+      return isSignedIn() && event != null
+             && request.auth.uid in event.data.get('collaborators', []);
     }
 
     function isEventCreator(eventId) {
@@ -129,11 +136,15 @@ service cloud.firestore {
                         && appendsSelfOnly(
                              resource.data.get('approvedParticipants', []),
                              request.resource.data.get('approvedParticipants', [])))
-                    // Co-organizadores: gestionar participantes, descripcion, estado
+                    // Co-organizadores: gestionar participantes, descripcion, estado (sin exceder cupo)
                     || (isSignedIn()
                         && request.auth.uid in resource.data.get('collaborators', [])
                         && request.resource.data.diff(resource.data).affectedKeys()
-                            .hasOnly(['approvedParticipants', 'pendingRequests', 'rejectedParticipants', 'description', 'status']))
+                            .hasOnly(['approvedParticipants', 'pendingRequests', 'rejectedParticipants', 'description', 'status'])
+                        && (request.resource.data.get('approvedParticipants', []).size() <= resource.data.get('approvedParticipants', []).size()
+                            || request.resource.data.get('approvedParticipants', []).size() <= resource.data.get('maxParticipants', 0))
+                        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['status'])
+                            || request.resource.data.get('status', '') in ['OPEN', 'FULL', 'CLOSED']))
                     // Aceptar invitacion de co-organizador: solo puede agregarse a si mismo
                     || (isSignedIn()
                         && request.auth.uid in resource.data.get('pendingCollaboratorInvites', [])
@@ -153,6 +164,30 @@ service cloud.firestore {
           request.auth.uid == resource.data.get('userId', '') ||
           isEventCreator(eventId)
         );
+      }
+
+      // --- DATOS PRIVADOS DEL EVENTO (Fase 2 Opción B — dual-write/dual-read gradual) ---
+      // Almacena ubicacion exacta (exactLatitude/exactLongitude/exactAddress) y listas sensibles.
+      match /private/{docId} {
+        allow read: if isSignedIn()
+                    && docId == 'access'
+                    && (isEventMember(eventId) || isEventCollaborator(eventId) || isAdmin());
+        allow create: if isSignedIn()
+                      && docId == 'access'
+                      && (isEventCreator(eventId) || isAdmin());
+        allow update: if isSignedIn()
+                      && docId == 'access'
+                      && (isEventCreator(eventId)
+                          || isAdmin()
+                          || (isEventCollaborator(eventId)
+                              && request.resource.data.diff(resource.data).affectedKeys()
+                                  .hasOnly(['rejectedParticipants']))
+                          || (request.auth.uid in resource.data.get('pendingCollaboratorInvites', [])
+                              && request.resource.data.diff(resource.data).affectedKeys()
+                                  .hasOnly(['pendingCollaboratorInvites'])
+                              && request.resource.data.get('pendingCollaboratorInvites', [])
+                                  == resource.data.get('pendingCollaboratorInvites', []).removeAll([request.auth.uid])));
+        allow delete: if docId == 'access' && (isEventCreator(eventId) || isAdmin());
       }
     }
 
@@ -189,9 +224,28 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow create: if isSignedIn()
                     && request.auth.uid == userId
-                    && request.resource.data.admin == false
-                    && request.resource.data.isGold == false
-                    && request.resource.data.subscriptionType == 'none';
+                    && request.resource.data.get('admin', false) == false
+                    && request.resource.data.get('isGold', false) == false
+                    && request.resource.data.get('isGoldStored', false) == false
+                    && request.resource.data.subscriptionType in ['none', 'FREE']
+                    && request.resource.data.get('isFounder', false) == false
+                    && request.resource.data.get('isVerified', false) == false
+                    && request.resource.data.get('identityVerified', false) == false
+                    && request.resource.data.get('banned', false) == false
+                    && request.resource.data.get('shadowBanned', false) == false
+                    && request.resource.data.get('score', 0) == 0
+                    && request.resource.data.get('ratingSum', 0) == 0
+                    && request.resource.data.get('ratingCount', 0) == 0
+                    && request.resource.data.get('averageScore', 0) == 0
+                    && request.resource.data.get('friendCount', 0) == 0
+                    && request.resource.data.get('pendingRequestsSentCount', 0) == 0
+                    && request.resource.data.get('pendingRequestsReceivedCount', 0) == 0
+                    && request.resource.data.get('profileViews', 0) == 0
+                    && request.resource.data.get('recentViewers', []).size() == 0
+                    && request.resource.data.get('ratingStreak', 0) == 0
+                    && request.resource.data.get('lastRatingWeek', 0) == 0
+                    && request.resource.data.get('founderNumber', 0) == 0
+                    && request.resource.data.get('googlePlayValidated', false) == false;
 
       allow update: if isSignedIn() && request.auth.uid == userId
                     && !request.resource.data.diff(resource.data).affectedKeys()
@@ -215,12 +269,66 @@ service cloud.firestore {
           request.auth.uid == userId
         );
       }
+
+      // --- DATOS PRIVADOS DEL USUARIO (Fase 2 Opción B — dual-write/dual-read gradual) ---
+      // Solo el dueño (o admin/Cloud Functions) puede leer. Campos privilegiados bloqueados al cliente.
+      match /private/{docId} {
+        allow read: if isSignedIn()
+                    && docId == 'data'
+                    && (request.auth.uid == userId || isAdmin());
+        allow create: if isSignedIn()
+                      && docId == 'data'
+                      && request.auth.uid == userId
+                      && request.resource.data.get('admin', false) == false
+                      && request.resource.data.get('banned', false) == false
+                      && request.resource.data.get('shadowBanned', false) == false
+                      && request.resource.data.get('subscriptionType', 'FREE') in ['none', 'FREE']
+                      && request.resource.data.get('subscriptionExpiry', 0) == 0
+                      && request.resource.data.get('ratingCredits', 0) == 0
+                      && request.resource.data.get('ratingCreditsExpiry', 0) == 0
+                      && request.resource.data.get('eventsCreatedInCycle', 0) == 0
+                      && request.resource.data.get('joinRequestsInCycle', 0) == 0
+                      && request.resource.data.get('adEventsUnlocked', 0) == 0
+                      && request.resource.data.get('adsWatchedProgress', 0) == 0
+                      && request.resource.data.get('pendingRequestsSentCount', 0) == 0
+                      && request.resource.data.get('pendingRequestsReceivedCount', 0) == 0
+                      && request.resource.data.get('profileViews', 0) == 0
+                      && request.resource.data.get('recentViewers', []).size() == 0
+                      && request.resource.data.get('lastRatingWeek', 0) == 0
+                      && request.resource.data.get('isLegacyMigrated', false) == false;
+        allow update: if isSignedIn()
+                      && docId == 'data'
+                      && request.auth.uid == userId
+                      && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+                           'admin', 'banned', 'shadowBanned', 'shadowBannedAt',
+                           'subscriptionType', 'subscriptionExpiry', 'subscriptionState',
+                           'subscriptionAutoRenewing', 'goldSource', 'goldPurchaseToken',
+                           'goldUpdatedAt', 'googlePlayValidated',
+                           'ratingCredits', 'ratingCreditsExpiry', 'revealedRatingIds',
+                           'eventsCreatedInCycle', 'joinRequestsInCycle',
+                           'adEventsUnlocked', 'adsWatchedProgress',
+                           'pendingRequestsSentCount', 'pendingRequestsReceivedCount',
+                           'profileViews', 'recentViewers', 'lastRatingWeek',
+                           'isLegacyMigrated', 'currentCycleStartDate'
+                         ]);
+        allow write: if isAdmin();
+        allow delete: if false;
+      }
     }
 
     // --- NOTIFICACIONES ---
     match /notifications/{id} {
       allow read, update, delete: if isSignedIn() && request.auth.uid == resource.data.userId;
-      allow create: if isSignedIn() && request.resource.data.fromUserId == request.auth.uid;
+      // Nota: mantener create cliente hasta migrar EventNotificationHelper/NotificationRepository a Cloud Functions.
+      allow create: if isSignedIn()
+                    && request.resource.data.fromUserId == request.auth.uid
+                    && request.resource.data.get('userId', '') is string
+                    && request.resource.data.get('userId', '').size() > 0
+                    && request.resource.data.get('type', '') is string
+                    && request.resource.data.get('type', '').size() > 0
+                    && request.resource.data.get('title', '') is string
+                    && request.resource.data.get('message', '') is string
+                    && request.resource.data.get('read', false) == false;
     }
 
     // --- CONVERSACIONES (Chats) ---
@@ -242,6 +350,8 @@ service cloud.firestore {
                          'unreadCount', 'lastReadTimestamps', 'typingUsers',
                          'theme', 'themeColor', 'participantNicknames'
                        ]);
+      // TODO(Fase P1): migrar deleteConversation() a Cloud Function / soft-delete (hiddenFor)
+      // antes de restringir allow delete en conversations y messages.
       allow delete: if isSignedIn() && (request.auth.uid in resource.data.participants);
 
       match /messages/{messageId} {
@@ -266,7 +376,12 @@ service cloud.firestore {
         request.auth.uid == resource.data.get('userId', '') ||
         isEventMember(resource.data.get('eventId', ''))
       );
-      allow create, update: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn()
+                    && request.resource.data.userId == request.auth.uid
+                    && request.resource.data.get('eventId', '') is string
+                    && checkInId == request.resource.data.eventId + '_' + request.auth.uid
+                    && isEventParticipantOrCreator(request.resource.data.eventId, request.auth.uid);
+      allow update, delete: if false;
     }
 
     // --- REPORTES ---
@@ -318,10 +433,18 @@ service cloud.firestore {
         request.auth.uid == resource.data.userId1 ||
         request.auth.uid == resource.data.userId2
       );
-      allow create: if isSignedIn() && (
-        request.resource.data.userId1 == request.auth.uid ||
-        request.resource.data.userId2 == request.auth.uid
-      ) && request.resource.data.get('confirmedByCreator', false) == false;
+      allow create: if isSignedIn()
+                    && request.resource.data.get('eventId', '') is string
+                    && request.resource.data.get('userId1', '') is string
+                    && request.resource.data.get('userId2', '') is string
+                    && request.resource.data.userId1 != request.resource.data.userId2
+                    && (
+                      request.resource.data.userId1 == request.auth.uid ||
+                      request.resource.data.userId2 == request.auth.uid
+                    )
+                    && isEventParticipantOrCreator(request.resource.data.eventId, request.resource.data.userId1)
+                    && isEventParticipantOrCreator(request.resource.data.eventId, request.resource.data.userId2)
+                    && request.resource.data.get('confirmedByCreator', false) == false;
       allow update: if isSignedIn() && (
         isEventCreator(resource.data.get('eventId', '')) || isAdmin()
       ) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['confirmedByCreator']);

@@ -21,15 +21,7 @@ class ProcessCheckInUseCase @Inject constructor(
                 return Result.failure(result.exceptionOrNull() ?: Exception("Error al registrar check-in"))
             }
 
-            // 2. Incrementar asistencia solo si el check-in se creó en esta llamada.
-            if (result.getOrDefault(false)) {
-                try {
-                    userRepository.incrementEventsAttended(userId)
-                } catch (e: Exception) {
-                    if (e is kotlinx.coroutines.CancellationException) throw e
-                    AppLogger.e(e, "ProcessCheckInUseCase: No se pudo incrementar asistencia")
-                }
-            }
+            // 2. La asistencia se incrementa server-side vía Cloud Function onCheckInCreated.
             Result.success(Unit)
         } catch (e: Exception) {
             AppLogger.e(e, "ProcessCheckInUseCase: Error processing check-in")

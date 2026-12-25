@@ -94,12 +94,10 @@ class UserRepository @Inject constructor(
         return getUsers(blockedIds)
     }
 
-    // =====================================================
-    // 🏆 GAMIFICATION (Delegated to UserGamificationRepository)
-    // =====================================================
-    suspend fun incrementEventsAttended(uid: String) = userGamificationRepository.incrementEventsAttended(uid)
-    suspend fun incrementEventsCreatedLifetime(uid: String) = userGamificationRepository.incrementEventsCreatedLifetime(uid)
-    suspend fun getTopUsers(limit: Int = 20, startAfter: com.google.firebase.firestore.DocumentSnapshot? = null): Result<Pair<List<UserProfile>, com.google.firebase.firestore.DocumentSnapshot?>> = 
+    // =====================================================
+    // 🏆 GAMIFICATION (Delegated to UserGamificationRepository)
+    // =====================================================
+    suspend fun getTopUsers(limit: Int = 20, startAfter: com.google.firebase.firestore.DocumentSnapshot? = null): Result<Pair<List<UserProfile>, com.google.firebase.firestore.DocumentSnapshot?>> = 
         userGamificationRepository.getTopUsers(limit, startAfter)
 
     // \ud83d\udce1 REALTIME delegates

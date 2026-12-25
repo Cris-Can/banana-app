@@ -5,6 +5,7 @@ import { beforeUserSignedIn } from "firebase-functions/v2/identity";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { google } from "googleapis";
 import { checkRateLimit } from "./rateLimiter";
+import { extractUserPrivateFields } from "./privacy-migration";
 
 /** 30 days in seconds */
 const REAUTH_TOKEN_EXPIRY_SECONDS = 30 * 24 * 60 * 60;
@@ -46,6 +47,13 @@ export const onUserCreated = onDocumentCreated(
 
         transaction.set(statsRef, { userCount: newCount }, { merge: true });
 
+        // 1b. Fase 2 (Opción B): espejo server-side inicial en users/{userId}/private/data
+        const privateRef = userRef.collection("private").doc("data");
+        const initialPrivate = extractUserPrivateFields(userData);
+        if (Object.keys(initialPrivate).length > 0) {
+          transaction.set(privateRef, initialPrivate, { merge: true });
+        }
+
         // 2. Invitation Logic
         if (invitationCode && typeof invitationCode === "string") {
           const inviteRef = db.collection("invitation_codes").doc(invitationCode);
@@ -70,6 +78,7 @@ export const onUserCreated = onDocumentCreated(
                 isGold: true,
                 isFounder: true,
                 subscriptionType: "FOUNDER",
+                goldSource: "founder",
                 founderNumber: newCount // Diagnostic number
               };
               
@@ -81,8 +90,13 @@ export const onUserCreated = onDocumentCreated(
                 userUpdates.subscriptionExpiry = 0; // Lifetime
               }
 
-              // Update User Profile
+              // Update User Profile (dual-write raíz + private/data)
               transaction.update(userRef, userUpdates);
+              transaction.set(privateRef, {
+                subscriptionType: userUpdates.subscriptionType,
+                subscriptionExpiry: userUpdates.subscriptionExpiry,
+                goldSource: userUpdates.goldSource,
+              }, { merge: true });
             } else {
               console.warn(`[INVITE] Code ${invitationCode} is either already used or wrong type.`);
             }
@@ -206,6 +220,7 @@ export const redeemFounderCode = onCall(
            isGold: true,
            isFounder: true,
            subscriptionType: "FOUNDER",
+           goldSource: "founder",
            subscriptionExpiry: newExpiry,
            redeemedCodes: admin.firestore.FieldValue.arrayUnion(cleanCode)
         });
@@ -253,17 +268,41 @@ export const validateAndGrantPurchase = onCall(
   const uid = request.auth.uid;
 
   // 2. Extract params
-  const { purchaseToken, productId, packageName, eventId, forceVerify } = request.data;
+  const { purchaseToken, productId, packageName, eventId, forceVerify, obfuscatedExternalAccountId } = request.data;
 
   const db = admin.firestore();
 
   // forceVerify mode: no purchaseToken provided, verify existing subscription state server-side
   if (forceVerify === true) {
-    return await handleForceVerify(uid, db);
+    return await handleForceVerify(uid, db, typeof packageName === "string" ? packageName : undefined);
   }
 
   if (!purchaseToken || !productId || !packageName) {
     throw new HttpsError("invalid-argument", "Missing purchaseToken, productId, or packageName.");
+  }
+
+  // Binding al uid: si el cliente envía obfuscatedExternalAccountId, se valida
+  // contra el valor almacenado (si lo hay) y se persiste.
+  if (obfuscatedExternalAccountId != null && typeof obfuscatedExternalAccountId !== "string") {
+    throw new HttpsError("invalid-argument", "obfuscatedExternalAccountId debe ser string.");
+  }
+  if (obfuscatedExternalAccountId) {
+    const uidDocRef = db.collection("users").doc(uid);
+    const uidDoc = await uidDocRef.get();
+    if (uidDoc.exists) {
+      const stored = uidDoc.data()?.obfuscatedExternalAccountId;
+      if (stored != null && stored !== obfuscatedExternalAccountId) {
+        throw new HttpsError("permission-denied", "El identificador de cuenta no coincide.");
+      }
+    }
+    await uidDocRef.update({ obfuscatedExternalAccountId });
+  }
+
+  // Idempotencia: cada purchaseToken se procesa una sola vez (ledger).
+  const identityRef = db.collection("purchase_identities").doc(purchaseToken);
+  const identityDoc = await identityRef.get();
+  if (identityDoc.exists) {
+    return { success: true, alreadyProcessed: true, productId, purchaseToken };
   }
 
   // Rate limiting on purchase validation
@@ -320,6 +359,10 @@ export const validateAndGrantPurchase = onCall(
         expiryMs = new Date(expiryTimeStr).getTime();
         const now = Date.now();
         const isExpired = now > expiryMs;
+        if (isExpired) {
+          // Una suscripción vencida NO debe re-grantearse Gold.
+          throw new HttpsError("failed-precondition", "La suscripción ya expiró.");
+        }
         
         // Check auto-renewing status
         autoRenewing = lineItem?.autoRenewingPlan?.autoRenewEnabled === true;
@@ -354,6 +397,12 @@ export const validateAndGrantPurchase = onCall(
       };
 
       await db.collection("users").doc(uid).update(userUpdates);
+      await identityRef.set({
+        uid,
+        productId,
+        purchaseToken,
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
 
       console.log(`✅ Subscription ${subscriptionState} granted to ${uid} (googlePlayValidated=${googlePlayValidated}). Expires: ${new Date(expiryMs)}`);
       
@@ -368,9 +417,10 @@ export const validateAndGrantPurchase = onCall(
       };
 
     } else if (CONSUMABLE_IDS.includes(productId)) {
-      // ---- CONSUMABLE (Boost) ----
+      // ---- CONSUMABLE (Boost / Créditos) ----
       console.log(`[BILLING] Validating consumable ${productId} for user ${uid}`);
-      
+
+      // Ya consumido (consumptionState === 1) → idempotente, no re-grantar.
       const prodResponse = await playApi.purchases.products.get({
         packageName,
         productId,
@@ -378,7 +428,7 @@ export const validateAndGrantPurchase = onCall(
       });
 
       const prodData = prodResponse.data;
-      
+
       // Validate purchase state
       const purchaseState = prodData.purchaseState;
       // purchaseState: 0=purchased, 1=canceled, 2=pending
@@ -392,63 +442,98 @@ export const validateAndGrantPurchase = onCall(
       // consumptionState: 0=yet to be consumed, 1=consumed
       if (consumptionState === 1) {
         console.warn(`[BILLING] Product ${productId} already consumed for ${uid}`);
-        // Still allow - might be a retry
+        return { success: true, alreadyProcessed: true, productId, purchaseToken };
+      }
+
+      // Consumir en Google Play: el consume se hace server-side (el cliente no lo hace).
+      try {
+        await playApi.purchases.products.consume({
+          packageName,
+          productId,
+          token: purchaseToken,
+        });
+      } catch (err: any) {
+        console.error(`[BILLING] consume failed for ${uid}:`, err?.message || err);
+        throw new HttpsError("internal", `No se pudo consumir la compra en Google Play: ${err?.message || err}`);
       }
 
       // 6. Apply Consumable Logic
       if (productId === "rating_credits_3pack") {
         const creditsToAdd = 3;
         const expiryDuration = 30 * 24 * 60 * 60 * 1000; // 30 días
-        const now = Date.now();
-        
+
         await db.runTransaction(async (transaction) => {
           const userRef = db.collection("users").doc(uid);
           const userDoc = await transaction.get(userRef);
           if (!userDoc.exists) throw new HttpsError("not-found", "User not found");
-          
-          const currentCredits = userDoc.data()?.ratingCredits || 0;
-          const currentExpiry = userDoc.data()?.ratingCreditsExpiry || 0;
-          
+
+          const data = userDoc.data()!;
+          const currentCredits = typeof data.ratingCredits === "number" ? data.ratingCredits : 0;
+          const currentExpiry = typeof data.ratingCreditsExpiry === "number" ? data.ratingCreditsExpiry : 0;
+          const now = Date.now();
+
+          // Si los créditos actuales siguen vigentes, se extiende la ventana;
+          // si ya expiraron, el nuevo pack (3 créditos) es la ventana vigente.
           const baseTime = currentExpiry > now ? currentExpiry : now;
           const newExpiry = baseTime + expiryDuration;
-          
+
           transaction.update(userRef, {
-            ratingCredits: currentCredits + creditsToAdd,
+            ratingCredits: currentExpiry > now ? currentCredits + creditsToAdd : creditsToAdd,
             ratingCreditsExpiry: newExpiry
+          });
+          transaction.set(identityRef, {
+            uid,
+            productId,
+            purchaseToken,
+            createdAt: admin.firestore.FieldValue.serverTimestamp(),
           });
         });
         console.log(`✅ Rating credits (3-pack) granted to ${uid}.`);
-      } else if (eventId) {
+      } else if (typeof eventId === "string" && eventId.trim() !== "") {
+        // Boost de evento: validar propiedad, estado y que no esté ya destacado.
         const boostDuration = 24 * 60 * 60 * 1000; // 24h
         const boostExpiry = Date.now() + boostDuration;
-        
-        // Verify event exists and user has permission
+
         const eventDoc = await db.collection("events").doc(eventId).get();
         if (!eventDoc.exists) {
           throw new HttpsError("not-found", "Event not found");
         }
-        
+
         const eventData = eventDoc.data();
         if (eventData?.creatorId !== uid) {
           throw new HttpsError("permission-denied", "Only event creator can boost");
+        }
+        if (eventData?.status !== "OPEN") {
+          throw new HttpsError("failed-precondition", "Solo puedes destacar eventos abiertos.");
+        }
+        if (typeof eventData?.boostExpiry === "number" && eventData.boostExpiry > Date.now()) {
+          throw new HttpsError("failed-precondition", "El evento ya está destacado.");
         }
 
         await db.collection("events").doc(eventId).update({
           isBoosted: true,
           boostExpiry: boostExpiry, // Long (ms) — compatible con EventDto.kt / Event.kt
+          boostedAt: Date.now(),
+          boostedBy: uid,
         });
-        
+        await identityRef.set({
+          uid,
+          productId,
+          purchaseToken,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+
         console.log(`✅ Boost applied to event ${eventId} for ${uid}. Expires: ${new Date(boostExpiry)}`);
       } else {
         console.warn(`[BILLING] Boost purchased by ${uid} but no eventId provided.`);
         throw new HttpsError("invalid-argument", "Event ID required for boost");
       }
 
-      return { 
-        success: true, 
-        type: "consumable", 
+      return {
+        success: true,
+        type: "consumable",
         productId,
-        eventId: eventId
+        eventId: eventId ?? null
       };
 
     } else {
@@ -477,7 +562,7 @@ export const validateAndGrantPurchase = onCall(
  * If the stored purchase token is still valid → keeps Gold.
  * If expired or invalid → revokes Gold.
  */
-async function handleForceVerify(uid: string, db: admin.firestore.Firestore) {
+async function handleForceVerify(uid: string, db: admin.firestore.Firestore, packageName?: string) {
   console.log(`[FORCE_VERIFY] Verifying subscription for user ${uid}`);
 
   const userDoc = await db.collection("users").doc(uid).get();
@@ -489,13 +574,20 @@ async function handleForceVerify(uid: string, db: admin.firestore.Firestore) {
   const storedToken = userData.goldPurchaseToken;
   const goldSource = userData.goldSource;
 
-  // Founders y testers NUNCA pierden Gold — bypass total
-  if (goldSource === "founder" || goldSource === "tester") {
+  // Founders y testers NUNCA pierden Gold — bypass total.
+  // Incluye a usuarios con subscriptionType FOUNDER o isFounder (datos legacy).
+  if (goldSource === "founder" || goldSource === "tester"
+      || userData.isFounder === true || userData.subscriptionType === "FOUNDER") {
     console.log(`[FORCE_VERIFY] User ${uid} has goldSource=${goldSource}, skipping revoke`);
-    return { success: true, revoked: false, reason: `${goldSource} bypass` };
+    return { success: true, revoked: false, reason: `${goldSource || "founder"} bypass` };
   }
 
+  // Si el usuario ya está en estado FREE y no tiene token, no hay nada que revocar.
   if (!storedToken) {
+    const isGold = userData.isGold === true;
+    if (!isGold) {
+      return { success: true, revoked: false, reason: "User is already free" };
+    }
     console.log(`[FORCE_VERIFY] No stored purchase token for ${uid}, revoking Gold`);
     await db.collection("users").doc(uid).update({
       isGold: false,
@@ -512,9 +604,9 @@ async function handleForceVerify(uid: string, db: admin.firestore.Firestore) {
     });
     const playApi = google.androidpublisher({ version: "v3", auth });
 
-    const packageName = "com.eventos.banana";
+    const subPackageName = typeof packageName === "string" && packageName ? packageName : "com.eventos.banana";
     const subResponse = await playApi.purchases.subscriptionsv2.get({
-      packageName,
+      packageName: subPackageName,
       token: storedToken,
     });
 

@@ -2,8 +2,6 @@ package com.eventos.banana.core.security
 
 import android.content.Context
 import com.google.firebase.appcheck.FirebaseAppCheck
-import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
-import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.eventos.banana.core.logging.AppLogger
 import javax.inject.Inject
@@ -28,17 +26,14 @@ class AppCheckHelper @Inject constructor(
      * Inicializa App Check. Debe llamarse desde Application.onCreate()
      * antes de usar cualquier otro servicio de Firebase.
      *
+     * El proveedor concreto se resuelve por source set:
+     * - debug: proveedor Debug de App Check (fallback Play Integrity si !isDebug)
+     * - release: PlayIntegrityAppCheckProviderFactory
+     *
      * @param isDebug Pasa BuildConfig.DEBUG aquí
      */
     fun initialize(isDebug: Boolean) {
-        val provider = if (isDebug) {
-            AppLogger.d("$TAG: Inicializando Debug App Check Provider")
-            DebugAppCheckProviderFactory.getInstance()
-        } else {
-            AppLogger.d("$TAG: Inicializando Play Integrity App Check Provider")
-            PlayIntegrityAppCheckProviderFactory.getInstance()
-        }
-
+        val provider = createAppCheckProviderFactory(isDebug)
         FirebaseAppCheck.getInstance().installAppCheckProviderFactory(provider)
         AppLogger.d("$TAG: App Check inicializado correctamente")
     }

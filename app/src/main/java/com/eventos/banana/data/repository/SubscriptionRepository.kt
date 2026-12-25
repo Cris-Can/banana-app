@@ -4,12 +4,10 @@ import com.eventos.banana.data.remote.model.UserProfileDto
 import com.eventos.banana.domain.model.UserProfile
 import com.eventos.banana.util.AppConstants
 import com.google.firebase.firestore.FirebaseFirestore
-import kotlinx.coroutines.tasks.await
-import kotlinx.coroutines.CancellationException
-import java.util.concurrent.TimeUnit
-import com.eventos.banana.core.logging.AppLogger
 import com.google.firebase.functions.FirebaseFunctions
-
+import kotlinx.coroutines.tasks.await
+import com.eventos.banana.core.logging.AppLogger
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -31,29 +29,43 @@ class SubscriptionRepository @Inject constructor(
 
     /**
      * Checks if the user can create an event.
-     * Handles Lazy Reset if cycle has passed.
+     * Los límites y el reset del ciclo los gestiona el servidor
+     * (trigger onEventCreatedValidation / recordAdWatchSecure).
      * @return Result<Boolean> true if allowed, false if limit reached.
      */
     suspend fun canCreateEvent(userId: String): Result<Boolean> {
         return try {
             val user = getUser(userId) ?: return Result.failure(Exception("User not found"))
-            val updatedUser = checkAndResetCycle(user)
 
-            if (updatedUser.isGold) {
+            if (user.isGold) {
                 Result.success(true)
             } else {
-                val effectiveLimit = AppConstants.FREE_USER_EVENT_LIMIT + minOf(updatedUser.adEventsUnlocked, AppConstants.ADS_MAX_UNLOCKS)
-                Result.success(updatedUser.eventsCreatedInCycle < effectiveLimit)
+                val effectiveLimit = AppConstants.FREE_USER_EVENT_LIMIT + minOf(user.adEventsUnlocked, AppConstants.ADS_MAX_UNLOCKS)
+                Result.success(user.eventsCreatedInCycle < effectiveLimit)
             }
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
-    
-    // ... same for canJoinEvent ...
 
-    // --- Private Helpers NO MORE ---
-    
+    /**
+     * Checks if the user can join an event.
+     */
+    suspend fun canJoinEvent(userId: String): Result<Boolean> {
+        return try {
+            val user = getUser(userId) ?: return Result.failure(Exception("User not found"))
+
+            if (user.isGold) {
+                Result.success(true)
+            } else {
+                val effectiveLimit = AppConstants.FREE_USER_JOIN_REQUEST_LIMIT + minOf(user.adEventsUnlocked, AppConstants.ADS_MAX_UNLOCKS)
+                Result.success(user.joinRequestsInCycle < effectiveLimit)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun getUser(userId: String): UserProfile? {
         return try {
             val snapshot = usersCollection.document(userId).get(com.google.firebase.firestore.Source.SERVER).await()
@@ -63,90 +75,16 @@ class SubscriptionRepository @Inject constructor(
         }
     }
 
-    /**
-     * Checks if the user can join an event.
-     * Handles Lazy Reset if cycle has passed.
-     */
-    suspend fun canJoinEvent(userId: String): Result<Boolean> {
-        return try {
-            val user = getUser(userId) ?: return Result.failure(Exception("User not found"))
-            val updatedUser = checkAndResetCycle(user)
-
-            if (updatedUser.isGold) {
-                Result.success(true)
-            } else {
-                val effectiveLimit = AppConstants.FREE_USER_JOIN_REQUEST_LIMIT + minOf(updatedUser.adEventsUnlocked, AppConstants.ADS_MAX_UNLOCKS)
-                Result.success(updatedUser.joinRequestsInCycle < effectiveLimit)
-            }
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
-    suspend fun incrementCreateCount(userId: String) {
-        try {
-            usersCollection.document(userId).update(
-                "eventsCreatedInCycle", com.google.firebase.firestore.FieldValue.increment(1)
-            ).await()
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            AppLogger.e(e, "Subscription error")
-        }
-    }
-
-    suspend fun incrementJoinCount(userId: String) {
-        try {
-            usersCollection.document(userId).update(
-                "joinRequestsInCycle", com.google.firebase.firestore.FieldValue.increment(1)
-            ).await()
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            AppLogger.e(e, "Subscription error")
-        }
-    }
-
-
-
-    /**
-     * Checks if 30 days have passed since start of cycle.
-     * If yes, resets counters in Firestore and returns updated object.
-     * If no, returns original object.
-     */
-    private suspend fun checkAndResetCycle(user: UserProfile): UserProfile {
-        val now = System.currentTimeMillis()
-        val daysDiff = TimeUnit.MILLISECONDS.toDays(now - user.currentCycleStartDate)
-
-        if (daysDiff >= 30) {
-            // Lazy Reset
-            val updates = mapOf(
-                "currentCycleStartDate" to now,
-                "eventsCreatedInCycle" to 0,
-                "joinRequestsInCycle" to 0,
-                "adEventsUnlocked" to 0,
-                "adsWatchedProgress" to 0
-            )
-            usersCollection.document(user.uid).update(updates).await()
-            
-            return user.copy(
-                currentCycleStartDate = now,
-                eventsCreatedInCycle = 0,
-                joinRequestsInCycle = 0
-            )
-        }
-        return user
-    }
-
     suspend fun getUserLimitStats(userId: String): UserLimitStats? {
         return try {
             val user = getUser(userId) ?: return null
-            val refreshed = checkAndResetCycle(user)
             UserLimitStats(
-                subscriptionType = refreshed.subscriptionType,
-                eventsCreated = refreshed.eventsCreatedInCycle,
-                adsUnlocked = minOf(refreshed.adEventsUnlocked, AppConstants.ADS_MAX_UNLOCKS),
+                subscriptionType = user.subscriptionType,
+                eventsCreated = user.eventsCreatedInCycle,
+                adsUnlocked = minOf(user.adEventsUnlocked, AppConstants.ADS_MAX_UNLOCKS),
                 limit = AppConstants.FREE_USER_EVENT_LIMIT, // The base limit, UI calculates effective
-                isFounder = refreshed.isFounder,
-                isGold = refreshed.isGold
+                isFounder = user.isFounder,
+                isGold = user.isGold
             )
         } catch (e: Exception) {
             null
@@ -156,12 +94,10 @@ class SubscriptionRepository @Inject constructor(
     suspend fun getDebugStats(userId: String): String {
         return try {
             val user = getUser(userId) ?: return "User Not Found"
-            // Reset just in case to show real "effective" stats
-            val refreshed = checkAndResetCycle(user) 
-            "Tipo: ${refreshed.subscriptionType}\n" +
-            "Creados: ${refreshed.eventsCreatedInCycle} / ${AppConstants.FREE_USER_EVENT_LIMIT + minOf(refreshed.adEventsUnlocked, AppConstants.ADS_MAX_UNLOCKS)}\n" +
-            "Extra Ads: ${minOf(refreshed.adEventsUnlocked, AppConstants.ADS_MAX_UNLOCKS)}\n" +
-            "Inicio Ciclo: ${java.util.Date(refreshed.currentCycleStartDate)}"
+            "Tipo: ${user.subscriptionType}\n" +
+            "Creados: ${user.eventsCreatedInCycle} / ${AppConstants.FREE_USER_EVENT_LIMIT + minOf(user.adEventsUnlocked, AppConstants.ADS_MAX_UNLOCKS)}\n" +
+            "Extra Ads: ${minOf(user.adEventsUnlocked, AppConstants.ADS_MAX_UNLOCKS)}\n" +
+            "Inicio Ciclo: ${java.util.Date(user.currentCycleStartDate)}"
         } catch (e: Exception) {
             "Error stats: ${e.message}"
         }
@@ -195,42 +131,25 @@ class SubscriptionRepository @Inject constructor(
     }
 
     /**
-     * Records an ad watch.
-     * Logic: 2 Ads = 1 Unlock.
-     * @return Pair<EventsUnlocked, ProgressToNext>
+     * Registra un watch de anuncio (rewarded ad) vía Cloud Function server-side.
+     *
+     * Lógica server-side (recordAdWatchSecure):
+     * - Cap de ADS_MAX_UNLOCKS desbloqueos por ciclo; cada ADS_PER_UNLOCK
+     *   anuncios consecutivos entregan 1 desbloqueo extra.
+     * @return Pair<Boolean, Int> (unlocked, progress) para el mapeo de UI.
      */
-    suspend fun recordAdWatch(userId: String): Result<Pair<Int, Int>> {
+    suspend fun recordAdWatchSecure(userId: String): Result<Pair<Boolean, Int>> {
         return try {
-            val userRef = usersCollection.document(userId)
-            val result = firestore.runTransaction { tx ->
-                val snapshot = tx.get(userRef)
-                if (!snapshot.exists()) {
-                    throw Exception("User not found: $userId")
-                }
-                val currentProgress = snapshot.getLong("adsWatchedProgress")?.toInt() ?: 0
-                val currentUnlocked = snapshot.getLong("adEventsUnlocked")?.toInt() ?: 0
-                
-                // 🛑 MAX CAP: Removed or increased to 5 for flexibility
-                if (currentUnlocked >= AppConstants.ADS_MAX_UNLOCKS) {
-                    return@runTransaction Pair(currentUnlocked, currentProgress) // Max 2 extra events/joins
-                }
-
-                var newProgress = currentProgress + 1
-                var newUnlocked = currentUnlocked
-                
-                if (newProgress >= AppConstants.ADS_PER_UNLOCK) {
-                    newProgress = 0
-                    newUnlocked += 1
-                }
-                
-                tx.update(userRef, mapOf(
-                    "adsWatchedProgress" to newProgress,
-                    "adEventsUnlocked" to newUnlocked
-                ))
-                
-                Pair(newUnlocked, newProgress)
-            }.await()
-            Result.success(result)
+            val response = functions.getHttpsCallable("recordAdWatchSecure")
+                .call(hashMapOf<String, Any>())
+                .await()
+            val data = response.data as? Map<*, *>
+            if (data == null || data["success"] != true) {
+                return Result.failure(Exception("recordAdWatchSecure falló"))
+            }
+            val unlocked = (data["unlocked"] as? Boolean) ?: false
+            val progress = ((data["progress"] as? Number)?.toInt()) ?: 0
+            Result.success(Pair(unlocked, progress))
         } catch (e: Exception) {
             Result.failure(e)
         }

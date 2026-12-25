@@ -143,7 +143,7 @@ dependencies {
     implementation(libs.androidx.media3.ui)
     implementation(libs.billing.ktx)
     implementation(libs.firebase.appcheck.playintegrity)
-    implementation(libs.firebase.appcheck.debug)
+    debugImplementation(libs.firebase.appcheck.debug)
     implementation(libs.play.services.ads)
     implementation(libs.places) // 🌍 Global Expansion v2.0
     implementation(libs.image.cropper) // ✂️ Image Crop

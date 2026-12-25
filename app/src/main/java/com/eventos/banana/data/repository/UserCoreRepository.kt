@@ -226,10 +226,6 @@ class UserCoreRepository @Inject constructor(
         users.document(uid).set(mapOf("isVerified" to verified), SetOptions.merge()).await()
     }
 
-    suspend fun updateIdentityVerification(uid: String, verified: Boolean) {
-        users.document(uid).set(mapOf("identityVerified" to verified), SetOptions.merge()).await()
-    }
-
     suspend fun updateSocialProfile(uid: String, aboutMe: String, interests: List<String>) {
         users.document(uid).update(mapOf("aboutMe" to aboutMe, "interests" to interests)).await()
     }

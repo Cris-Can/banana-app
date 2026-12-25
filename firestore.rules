@@ -319,16 +319,8 @@ service cloud.firestore {
     // --- NOTIFICACIONES ---
     match /notifications/{id} {
       allow read, update, delete: if isSignedIn() && request.auth.uid == resource.data.userId;
-      // Nota: mantener create cliente hasta migrar EventNotificationHelper/NotificationRepository a Cloud Functions.
-      allow create: if isSignedIn()
-                    && request.resource.data.fromUserId == request.auth.uid
-                    && request.resource.data.get('userId', '') is string
-                    && request.resource.data.get('userId', '').size() > 0
-                    && request.resource.data.get('type', '') is string
-                    && request.resource.data.get('type', '').size() > 0
-                    && request.resource.data.get('title', '') is string
-                    && request.resource.data.get('message', '') is string
-                    && request.resource.data.get('read', false) == false;
+      // Creación solo vía Cloud Functions (sendNotificationSecure / sendBatchNotificationsSecure).
+      allow create: if false;
     }
 
     // --- CONVERSACIONES (Chats) ---

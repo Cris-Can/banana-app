@@ -3,7 +3,12 @@ import * as admin from "firebase-admin";
 
 admin.initializeApp();
 
-export { onNotificationCreated, cleanupOrphanedTokens } from "./notifications";
+export {
+  onNotificationCreated,
+  cleanupOrphanedTokens,
+  sendNotificationSecure,
+  sendBatchNotificationsSecure,
+} from "./notifications";
 export {
   boostEventWithCredit,
   anonymizeRatingSecure,

@@ -25,14 +25,6 @@ class UserGamificationRepository @Inject constructor(
         users.document(uid).update("eventsRequestedCount", FieldValue.increment(1)).await()
     }
 
-    suspend fun incrementEventsAttended(uid: String) {
-        users.document(uid).update("eventsAttendedCount", FieldValue.increment(1)).await()
-    }
-
-    suspend fun incrementEventsCreatedLifetime(uid: String) {
-        users.document(uid).update("eventsCreatedLifetime", FieldValue.increment(1)).await()
-    }
-
 
     // 🏆 GAMIFICATION: Get Top Users (Most Active by Score)
     suspend fun getTopUsers(limit: Int = 20, startAfter: com.google.firebase.firestore.DocumentSnapshot? = null): Result<Pair<List<UserProfile>, com.google.firebase.firestore.DocumentSnapshot?>> {

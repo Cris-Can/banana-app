@@ -1,6 +1,8 @@
 import * as admin from "firebase-admin";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
+import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
+import { checkRateLimit } from "./rateLimiter";
 
 
 
@@ -205,6 +207,11 @@ export const cleanupOrphanedTokens = onSchedule(
                 firestoreBatch.update(db.collection("users").doc(docId), {
                   fcmToken: admin.firestore.FieldValue.delete(),
                 });
+                firestoreBatch.set(
+                  db.collection("users").doc(docId).collection("private").doc("data"),
+                  { fcmToken: admin.firestore.FieldValue.delete() },
+                  { merge: true }
+                );
                 cleaned++;
                 batchHasDeletes = true;
                 console.log(`[TOKEN_CLEANUP] Removed orphaned token for ${docId}`);
@@ -223,3 +230,142 @@ export const cleanupOrphanedTokens = onSchedule(
     }
   }
 );
+
+const ALLOWED_NOTIFICATION_TYPES = new Set([
+  "FRIEND_REQUEST",
+  "FRIEND_ACCEPTED",
+  "NEW_MESSAGE",
+  "JOIN_REQUEST_SENT",
+  "JOIN_APPROVED",
+  "JOIN_REJECTED",
+  "EVENT_CREATED",
+  "EVENT_CANCELLED",
+  "EVENT_CLOSED",
+  "EVENT_UPDATE",
+  "EVENT_WALL_POST",
+  "EVENT_MENTION",
+  "EVENT_SHARED",
+  "REMOVED_FROM_EVENT",
+  "COLLABORATOR_INVITE",
+  "COLLABORATOR_ACCEPTED",
+  "PROFILE_VIEW",
+  "RATING",
+  "RATING_REMINDER",
+  "GENERIC",
+]);
+
+function assertNotifString(value: unknown, field: string, maxLen: number): string {
+  if (typeof value !== "string" || value.trim().length === 0 || value.length > maxLen) {
+    throw new HttpsError("invalid-argument", `${field} inválido.`);
+  }
+  return value;
+}
+
+/**
+ * Crea una notificación del lado servidor (Admin SDK) con rate limit y validación.
+ * Permite cerrar allow create en notifications en firestore.rules.
+ */
+export const sendNotificationSecure = onCall(async (request) => {
+  const fromUid = request.auth?.uid;
+  if (!fromUid) throw new HttpsError("unauthenticated", "Debes iniciar sesión.");
+
+  const rateLimit = await checkRateLimit(fromUid, "sendNotification");
+  if (!rateLimit.success) {
+    throw new HttpsError("resource-exhausted", rateLimit.error || "Rate limit exceeded");
+  }
+
+  const body = request.data ?? {};
+  const userId = assertNotifString(body.userId, "userId", 128);
+  const title = assertNotifString(body.title, "title", 200);
+  const message = assertNotifString(body.message, "message", 1000);
+  const type = assertNotifString(body.type, "type", 64);
+  if (!ALLOWED_NOTIFICATION_TYPES.has(type)) {
+    throw new HttpsError("invalid-argument", "Tipo de notificación no permitido.");
+  }
+  const eventId = typeof body.eventId === "string" && body.eventId.length > 0 ? body.eventId : null;
+  const conversationId = typeof body.conversationId === "string" && body.conversationId.length > 0 ? body.conversationId : null;
+
+  const db = admin.firestore();
+  const notifRef = db.collection("notifications").doc();
+  await notifRef.set({
+    id: notifRef.id,
+    userId,
+    fromUserId: fromUid,
+    title,
+    message,
+    eventId,
+    conversationId,
+    read: false,
+    type,
+    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+  });
+
+  return { success: true, id: notifRef.id };
+});
+
+/**
+ * Crea un lote de notificaciones de un evento del lado servidor (Admin SDK).
+ * Requiere que el llamador sea creador, colaborador o participante aprobado del evento.
+ */
+export const sendBatchNotificationsSecure = onCall(async (request) => {
+  const fromUid = request.auth?.uid;
+  if (!fromUid) throw new HttpsError("unauthenticated", "Debes iniciar sesión.");
+
+  const rateLimit = await checkRateLimit(fromUid, "sendNotification");
+  if (!rateLimit.success) {
+    throw new HttpsError("resource-exhausted", rateLimit.error || "Rate limit exceeded");
+  }
+
+  const body = request.data ?? {};
+  const eventId = assertNotifString(body.eventId, "eventId", 128);
+  const title = assertNotifString(body.title, "title", 200);
+  const message = assertNotifString(body.message, "message", 1000);
+  const type = assertNotifString(body.type, "type", 64);
+  if (!ALLOWED_NOTIFICATION_TYPES.has(type)) {
+    throw new HttpsError("invalid-argument", "Tipo de notificación no permitido.");
+  }
+
+  const rawRecipients = body.recipientIds;
+  if (!Array.isArray(rawRecipients) || rawRecipients.length === 0 || rawRecipients.length > 250) {
+    throw new HttpsError("invalid-argument", "recipientIds debe tener entre 1 y 250 UIDs.");
+  }
+  const recipientIds = [...new Set(rawRecipients.filter((id): id is string => typeof id === "string" && id.trim().length > 0))];
+  if (recipientIds.length === 0) {
+    return { success: true, sentCount: 0 };
+  }
+
+  const db = admin.firestore();
+  const eventSnap = await db.collection("events").doc(eventId).get();
+  if (!eventSnap.exists) {
+    throw new HttpsError("not-found", "Evento no encontrado.");
+  }
+  const eventData = eventSnap.data() || {};
+  const isAllowed =
+    eventData.creatorId === fromUid ||
+    (Array.isArray(eventData.collaborators) && eventData.collaborators.includes(fromUid)) ||
+    (Array.isArray(eventData.approvedParticipants) && eventData.approvedParticipants.includes(fromUid));
+
+  if (!isAllowed) {
+    throw new HttpsError("permission-denied", "No tienes permisos para notificar este evento.");
+  }
+
+  const batch = db.batch();
+  for (const pid of recipientIds) {
+    const notifRef = db.collection("notifications").doc();
+    batch.set(notifRef, {
+      id: notifRef.id,
+      userId: pid,
+      fromUserId: fromUid,
+      title,
+      message,
+      eventId,
+      conversationId: null,
+      read: false,
+      type,
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+  }
+  await batch.commit();
+
+  return { success: true, sentCount: recipientIds.length };
+});

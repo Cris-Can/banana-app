@@ -9,13 +9,16 @@ import kotlinx.coroutines.tasks.await
 import com.eventos.banana.core.logging.AppLogger
 
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.functions.FirebaseFunctions
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class NotificationRepository @Inject constructor(
     private val firestore: FirebaseFirestore,
-    private val firebaseAuth: FirebaseAuth
+    private val firebaseAuth: FirebaseAuth,
+    private val functions: FirebaseFunctions
 ) {
 
     private val notificationsCollection = firestore.collection("notifications")
@@ -75,30 +78,55 @@ class NotificationRepository @Inject constructor(
      */
     suspend fun sendNotification(notification: AppNotification): Result<Unit> {
         return try {
-            val doc = notificationsCollection.document()
-            
-            // 🔥 Inject current user uid to satisfy Firestore Security Rules
-            val currentUid = firebaseAuth.currentUser?.uid
-            val safeFromUserId = notification.fromUserId ?: currentUid
-            
-            val data = hashMapOf(
-                "id" to doc.id,
+            val payload = hashMapOf<String, Any?>(
                 "userId" to notification.userId,
-                "fromUserId" to safeFromUserId,
                 "title" to notification.title,
                 "message" to notification.message,
                 "eventId" to notification.eventId,
                 "conversationId" to notification.conversationId,
-                "read" to notification.read,
-                "type" to notification.type.name,
-                "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                "type" to notification.type.name
             )
-            doc.set(data).await()
-            
-            AppLogger.d("Notification sent: %s to %s", notification.type.name, notification.userId)
+            functions
+                .getHttpsCallable("sendNotificationSecure")
+                .call(payload)
+                .await()
+
+            AppLogger.d("Notification sent (secure): %s to %s", notification.type.name, notification.userId)
             Result.success(Unit)
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(e, "Failed to send notification: %s", e.message)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun sendBatchEventNotifications(
+        eventId: String,
+        recipientIds: List<String>,
+        title: String,
+        message: String,
+        type: com.eventos.banana.domain.model.NotificationType
+    ): Result<Unit> {
+        return try {
+            recipientIds.distinct().chunked(200).forEach { chunk ->
+                if (chunk.isNotEmpty()) {
+                    val payload = hashMapOf<String, Any>(
+                        "eventId" to eventId,
+                        "recipientIds" to chunk,
+                        "title" to title,
+                        "message" to message,
+                        "type" to type.name
+                    )
+                    functions
+                        .getHttpsCallable("sendBatchNotificationsSecure")
+                        .call(payload)
+                        .await()
+                }
+            }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            AppLogger.e(e, "Failed to send batch notifications for event %s", eventId)
             Result.failure(e)
         }
     }

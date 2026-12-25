@@ -412,30 +412,17 @@ class MessageRepository @Inject constructor(
         }
     }
 
-    // 🗑️ DELETE CONVERSATION (Hard Delete)
+    // 🗑️ DELETE CONVERSATION (Server-side via Cloud Function)
     suspend fun deleteConversation(conversationId: String): Result<Unit> {
         return try {
-            val convDoc = conversationsCollection.document(conversationId)
-            var lastDoc: com.google.firebase.firestore.DocumentSnapshot? = null
-
-            do {
-                var query = convDoc.collection("messages").limit(450)
-                if (lastDoc != null) {
-                    query = query.startAfter(lastDoc)
-                }
-                val snapshot = query.get().await()
-                if (snapshot.isEmpty) break
-
-                val batch = firestore.batch()
-                snapshot.documents.forEach { batch.delete(it.reference) }
-                batch.commit().await()
-
-                lastDoc = snapshot.documents.lastOrNull()
-            } while (lastDoc != null && snapshot.documents.size >= 450)
-
-            convDoc.delete().await()
+            firebaseFunctions
+                .getHttpsCallable("deleteConversationSecure")
+                .call(hashMapOf("conversationId" to conversationId))
+                .await()
             Result.success(Unit)
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            AppLogger.e(e, "MessageRepository: deleteConversationSecure failed")
             Result.failure(e)
         }
     }

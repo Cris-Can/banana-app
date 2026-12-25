@@ -350,9 +350,8 @@ service cloud.firestore {
                          'unreadCount', 'lastReadTimestamps', 'typingUsers',
                          'theme', 'themeColor', 'participantNicknames'
                        ]);
-      // TODO(Fase P1): migrar deleteConversation() a Cloud Function / soft-delete (hiddenFor)
-      // antes de restringir allow delete en conversations y messages.
-      allow delete: if isSignedIn() && (request.auth.uid in resource.data.participants);
+      // Borrado solo vía Cloud Function deleteConversationSecure (Admin SDK).
+      allow delete: if false;
 
       match /messages/{messageId} {
         allow read: if isConversationParticipant(conversationId);
@@ -366,7 +365,8 @@ service cloud.firestore {
                         || request.resource.data.diff(resource.data).affectedKeys()
                             .hasOnly(['reactions'])
                       );
-        allow delete: if isConversationParticipant(conversationId);
+        // Los mensajes usan soft-delete (isDeleted: true vía update); hard-delete solo vía Admin SDK.
+        allow delete: if false;
       }
     }
 

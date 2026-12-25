@@ -84,3 +84,59 @@ export const repairCorruptedConversations = onCall({ invoker: "private" }, async
     throw new HttpsError("internal", "Failed to repair conversations");
   }
 });
+
+/**
+ * Elimina una conversación completa del lado servidor (Admin SDK).
+ * Solo un participante de la conversación puede ejecutarla.
+ * Permite cerrar allow delete en conversations y messages en firestore.rules.
+ */
+export const deleteConversationSecure = onCall(async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Debes iniciar sesión.");
+
+  const conversationId = request.data?.conversationId;
+  if (typeof conversationId !== "string" || conversationId.trim().length === 0) {
+    throw new HttpsError("invalid-argument", "conversationId requerido.");
+  }
+
+  const db = getDb();
+  const convRef = db.collection("conversations").doc(conversationId.trim());
+  const convDoc = await convRef.get();
+  if (!convDoc.exists) {
+    throw new HttpsError("not-found", "Conversación no encontrada.");
+  }
+
+  const participants = convDoc.data()?.participants;
+  if (!Array.isArray(participants) || !participants.includes(uid)) {
+    throw new HttpsError("permission-denied", "No eres participante de esta conversación.");
+  }
+
+  try {
+    let deletedMessages = 0;
+    let lastDoc: admin.firestore.QueryDocumentSnapshot | null = null;
+
+    do {
+      let query = convRef.collection("messages")
+        .orderBy(admin.firestore.FieldPath.documentId())
+        .limit(400);
+      if (lastDoc) {
+        query = query.startAfter(lastDoc);
+      }
+      const snapshot = await query.get();
+      if (snapshot.empty) break;
+
+      const batch = db.batch();
+      snapshot.docs.forEach((doc) => batch.delete(doc.ref));
+      await batch.commit();
+      deletedMessages += snapshot.size;
+      lastDoc = snapshot.size === 400 ? snapshot.docs[snapshot.docs.length - 1] : null;
+    } while (lastDoc !== null);
+
+    await convRef.delete();
+    return { success: true, deletedMessages };
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error("deleteConversationSecure error:", message);
+    throw new HttpsError("internal", "No se pudo eliminar la conversación.");
+  }
+});

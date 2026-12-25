@@ -36,7 +36,7 @@ export { setupExternalEventBot, addExternalSource, removeExternalSource, listExt
 export { scheduledCheckExternalSources, runSchedulerNow } from "./external-event-scheduler";
 export { publishExternalEvent, listPendingExternalEvents, approveExternalEvent, rejectExternalEvent, processInstagramUrl } from "./external-event-admin-workflow";
 export { listCreatedExternalEvents, deleteExternalEvent } from "./external-event-admin-workflow";
-export { repairCorruptedConversations } from "./conversation-cleanup";
+export { repairCorruptedConversations, deleteConversationSecure } from "./conversation-cleanup";
 export { cleanupExpiredSocialAudit } from "./social-audit-cleanup";
 export { deleteUserAccount } from "./user-deletion";
 

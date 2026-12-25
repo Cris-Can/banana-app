@@ -90,14 +90,16 @@ class BananaApp : Application(), Configuration.Provider, ImageLoaderFactory {
             } catch (e: Exception) {
                 AppLogger.e(e, "Places API init failed")
             }
+        }
 
-            // 📺 AdMob (Inicializa SDK + Pre-carga primer anuncio recompensado)
-            try {
-                com.eventos.banana.util.AdMobHelper.initialize(this@BananaApp)
-                AppLogger.d("AdMobHelper.initialize() completed")
-            } catch (e: Exception) {
-                AppLogger.e(e, "AdMob init failed")
-            }
+        // 📺 AdMob (Inicializa SDK + Pre-carga primer anuncio recompensado)
+
+        // AdMob requiere Main thread (no ejecutar dentro de applicationScope/Dispatchers.IO)
+        try {
+            com.eventos.banana.util.AdMobHelper.initialize(this@BananaApp)
+            AppLogger.d("AdMobHelper.initialize() completed")
+        } catch (e: Exception) {
+            AppLogger.e(e, "AdMob init failed")
         }
     }
 }

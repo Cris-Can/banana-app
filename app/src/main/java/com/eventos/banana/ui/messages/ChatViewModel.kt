@@ -334,6 +334,110 @@ class ChatViewModel @AssistedInject constructor(
         }
     }
 
+    private val _navigateBackEvent = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val navigateBackEvent: SharedFlow<Unit> = _navigateBackEvent.asSharedFlow()
+
+    fun observeMessages(resolvedId: String, limit: Int): kotlinx.coroutines.flow.Flow<List<com.eventos.banana.domain.model.Message>> {
+        return if (resolvedId.startsWith("usr_")) {
+            kotlinx.coroutines.flow.flowOf(emptyList())
+        } else {
+            repository.observeMessages(resolvedId, limit)
+        }
+    }
+
+    fun observeConversation(resolvedId: String): kotlinx.coroutines.flow.Flow<com.eventos.banana.domain.model.Conversation?> {
+        return if (resolvedId.startsWith("usr_")) {
+            kotlinx.coroutines.flow.flowOf(null)
+        } else {
+            repository.observeConversation(resolvedId)
+        }
+    }
+
+    fun markConversationAsRead(resolvedId: String) {
+        if (resolvedId.startsWith("usr_")) return
+        viewModelScope.launch {
+            try {
+                repository.markConversationAsRead(resolvedId, currentUserId)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                AppLogger.e(e, "markConversationAsRead error")
+            }
+        }
+    }
+
+    suspend fun loadUserNickname(userId: String): String {
+        return try {
+            userRepository.getUserProfile(userId)?.nickname ?: "Usuario"
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            "Usuario"
+        }
+    }
+
+    fun reportOtherUser(otherUserId: String, reason: String) {
+        viewModelScope.launch {
+            try {
+                userRepository.reportUser(currentUserId, otherUserId, reason)
+                _snackbarEvent.tryEmit("✅ Usuario reportado")
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                AppLogger.e(e, "reportOtherUser error")
+                _snackbarEvent.tryEmit("❌ No se pudo reportar al usuario")
+            }
+        }
+    }
+
+    fun blockOtherUser(otherUserId: String) {
+        viewModelScope.launch {
+            try {
+                userRepository.blockUser(currentUserId, otherUserId)
+                _snackbarEvent.tryEmit("🚫 Usuario bloqueado")
+                _navigateBackEvent.tryEmit(Unit)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                AppLogger.e(e, "blockOtherUser error")
+                _snackbarEvent.tryEmit("❌ No se pudo bloquear al usuario")
+            }
+        }
+    }
+
+    fun deleteMessage(resolvedId: String, messageId: String) {
+        viewModelScope.launch {
+            val result = repository.deleteMessage(resolvedId, messageId)
+            result.onFailure { e ->
+                AppLogger.e(e, "Failed to delete message $messageId from conversation $resolvedId")
+                _snackbarEvent.tryEmit("❌ No se pudo borrar el mensaje")
+            }.onSuccess {
+                _snackbarEvent.tryEmit("✅ Mensaje borrado")
+            }
+        }
+    }
+
+    fun editMessage(resolvedId: String, messageId: String, oldContent: String, newContent: String) {
+        viewModelScope.launch {
+            try {
+                repository.editMessage(resolvedId, messageId, oldContent, newContent)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                AppLogger.e(e, "editMessage error")
+                _snackbarEvent.tryEmit("❌ No se pudo editar el mensaje")
+            }
+        }
+    }
+
+    fun updateConversationTheme(resolvedId: String, theme: com.eventos.banana.domain.model.ConversationTheme) {
+        if (resolvedId.startsWith("usr_")) return
+        viewModelScope.launch {
+            try {
+                repository.updateConversationTheme(resolvedId, theme)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                AppLogger.e(e, "updateConversationTheme error")
+                _snackbarEvent.tryEmit("❌ No se pudo actualizar el tema")
+            }
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
         audioPlayerHelper.stopAudio()

@@ -38,8 +38,11 @@ class EventDetailViewModel @AssistedInject constructor(
         MutableStateFlow<EventDetailUiState>(EventDetailUiState.Loading)
     val uiState: StateFlow<EventDetailUiState> = _uiState
 
-    private val _snackbarEvent = MutableSharedFlow<String>()
+    private val _snackbarEvent = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val snackbarEvent: SharedFlow<String> = _snackbarEvent.asSharedFlow()
+
+    private val _navigationEvent = MutableSharedFlow<EventDetailNavEvent>(extraBufferCapacity = 1)
+    val navigationEvent: SharedFlow<EventDetailNavEvent> = _navigationEvent.asSharedFlow()
 
     // 🆕 Track join submission state for UI feedback
     private val _joinSubmissionState = MutableStateFlow<JoinSubmissionState>(JoinSubmissionState.Idle)
@@ -305,6 +308,9 @@ class EventDetailViewModel @AssistedInject constructor(
         viewModelScope.launch {
             val result = repository.cancelEvent(eventId, reason)
             emitActionResult(result, "Evento cancelado", "Error al cancelar")
+            if (result.isSuccess) {
+                _navigationEvent.tryEmit(EventDetailNavEvent.NavigateHome)
+            }
         }
     }
 
@@ -312,6 +318,9 @@ class EventDetailViewModel @AssistedInject constructor(
         viewModelScope.launch {
             val result = repository.closeEvent(eventId)
             emitActionResult(result, "Evento cerrado", "Error al cerrar")
+            if (result.isSuccess) {
+                _navigationEvent.tryEmit(EventDetailNavEvent.NavigateHome)
+            }
         }
     }
 
@@ -326,6 +335,9 @@ class EventDetailViewModel @AssistedInject constructor(
         viewModelScope.launch {
             val result = repository.deleteEvent(eventId)
             emitActionResult(result, "Evento eliminado", "Error al eliminar")
+            if (result.isSuccess) {
+                _navigationEvent.tryEmit(EventDetailNavEvent.NavigateHomeClearStack)
+            }
         }
     }
 
@@ -432,6 +444,58 @@ class EventDetailViewModel @AssistedInject constructor(
         return repository.updateEventDescription(eventId, newDescription)
     }
 
+    fun shareEventInBanana(targetUserId: String, currentUserId: String?) {
+        if (currentUserId.isNullOrBlank()) return
+        viewModelScope.launch {
+            try {
+                val eventTitle = (_uiState.value as? EventDetailUiState.Success)?.event?.title ?: ""
+                sendSharedEventNotification(eventId, eventTitle, targetUserId, currentUserId)
+                _actionState.value = ActionState.Success("Evento compartido")
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                AppLogger.e(e, "shareEventInBanana error")
+                _actionState.value = ActionState.Error("No se pudo compartir el evento")
+            }
+        }
+    }
+
+    fun inviteCollaborator(targetUserId: String, currentUserId: String?) {
+        if (currentUserId.isNullOrBlank()) return
+        viewModelScope.launch {
+            val eventTitle = (_uiState.value as? EventDetailUiState.Success)?.event?.title ?: ""
+            val result = sendCollaboratorInvite(eventId, eventTitle, targetUserId, currentUserId)
+            if (result.isSuccess) {
+                _actionState.value = ActionState.Success("Invitación enviada")
+            } else {
+                _actionState.value = ActionState.Error("No se pudo enviar la invitación")
+            }
+        }
+    }
+
+    fun acceptCollaboratorInvite(currentUserId: String?, nickname: String?) {
+        if (currentUserId.isNullOrBlank()) return
+        viewModelScope.launch {
+            val safeNickname = nickname?.takeIf { it.isNotBlank() } ?: "Usuario"
+            val result = acceptCollaboratorInvite(eventId, currentUserId, safeNickname)
+            if (result.isSuccess) {
+                _actionState.value = ActionState.Success("Ahora eres colaborador")
+            } else {
+                _actionState.value = ActionState.Error("No se pudo aceptar la invitación")
+            }
+        }
+    }
+
+    fun submitEventDescription(newDescription: String) {
+        viewModelScope.launch {
+            val result = updateEventDescription(eventId, newDescription)
+            if (result.isSuccess) {
+                _actionState.value = ActionState.Success("Descripción actualizada")
+            } else {
+                _actionState.value = ActionState.Error("No se pudo actualizar la descripción")
+            }
+        }
+    }
+
     fun isCollaborator(event: com.eventos.banana.domain.model.Event, userId: String): Boolean {
         return event.collaborators.contains(userId)
     }
@@ -439,6 +503,11 @@ class EventDetailViewModel @AssistedInject constructor(
     fun isPendingCollaborator(event: com.eventos.banana.domain.model.Event, userId: String): Boolean {
         return event.pendingCollaboratorInvites.contains(userId)
     }
+}
+
+sealed interface EventDetailNavEvent {
+    object NavigateHome : EventDetailNavEvent
+    object NavigateHomeClearStack : EventDetailNavEvent
 }
 
 sealed interface JoinSubmissionState {

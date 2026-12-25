@@ -40,7 +40,7 @@ class AuthRepository @Inject constructor(
                 .await()
             Result.success(Unit)
         } catch (e: Exception) {
-            AppLogger.e(e, TAG, "Login failed")
+            AppLogger.e(TAG, "Login failed", e)
             Result.failure(e)
         }
     }
@@ -68,7 +68,7 @@ class AuthRepository @Inject constructor(
                 .await()
             Result.success(Unit)
         } catch (e: Exception) {
-            AppLogger.e(e, TAG, "Registration failed")
+            AppLogger.e(TAG, "Registration failed", e)
             Result.failure(e)
         }
     }

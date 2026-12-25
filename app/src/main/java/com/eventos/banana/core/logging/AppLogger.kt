@@ -23,17 +23,31 @@ object AppLogger {
 
     // ── Timber-compatible logging passthroughs ──────────────────────────────
 
+    /**
+     * Las llamadas legacy con formato y un único argumento String (p. ej. "User %s ...", userId)
+     * se conservan detectando el especificador de formato en el primer parámetro.
+     */
+    private fun isFormatString(tag: String): Boolean = tag.contains('%')
+
     fun v(message: String?, vararg args: Any?) = Timber.v(message, *args)
     fun v(throwable: Throwable?, message: String?, vararg args: Any?) = Timber.v(throwable, message, *args)
+    fun v(tag: String, message: String) =
+        if (isFormatString(tag)) Timber.v(tag, message) else Timber.tag(tag).v(message)
 
     fun d(message: String?, vararg args: Any?) = Timber.d(message, *args)
     fun d(throwable: Throwable?, message: String?, vararg args: Any?) = Timber.d(throwable, message, *args)
+    fun d(tag: String, message: String) =
+        if (isFormatString(tag)) Timber.d(tag, message) else Timber.tag(tag).d(message)
 
     fun i(message: String?, vararg args: Any?) = Timber.i(message, *args)
     fun i(throwable: Throwable?, message: String?, vararg args: Any?) = Timber.i(throwable, message, *args)
+    fun i(tag: String, message: String) =
+        if (isFormatString(tag)) Timber.i(tag, message) else Timber.tag(tag).i(message)
 
     fun w(message: String?, vararg args: Any?) = Timber.w(message, *args)
     fun w(throwable: Throwable?, message: String?, vararg args: Any?) = Timber.w(throwable, message, *args)
+    fun w(tag: String, message: String) =
+        if (isFormatString(tag)) Timber.w(tag, message) else Timber.tag(tag).w(message)
 
     fun e(message: String?, vararg args: Any?) = Timber.e(message, *args)
     fun e(throwable: Throwable?, message: String?, vararg args: Any?) = Timber.e(throwable, message, *args)
@@ -44,9 +58,12 @@ object AppLogger {
         Timber.tag(tag).e(throwable, message)
     }
 
+    /**
+     * Reporta la excepción una sola vez vía Timber; en producción [CrashlyticsTree]
+     * la envía a Crashlytics (sin llamada directa adicional a recordException).
+     */
     fun recordException(exception: Throwable, tag: String = Tags.SECURITY) {
-        FirebaseCrashlytics.getInstance().recordException(exception)
-        e(tag, "Exception recorded to Crashlytics: ${exception.message}", exception)
+        e(tag, "Exception: ${exception.message}", exception)
     }
 
     fun setCrashlyticsKey(key: String, value: String) {
@@ -60,7 +77,6 @@ object AppLogger {
     fun logAuthError(event: String, error: Exception, details: Map<String, Any> = emptyMap()) {
         val detailStr = details.entries.joinToString(", ") { "${it.key}=${it.value}" }
         e(Tags.AUTH, "Auth Error: $event - $detailStr", error)
-        recordException(error, Tags.AUTH)
     }
 
     fun logCriticalError(context: String, error: Exception, additionalInfo: Map<String, Any> = emptyMap()) {
@@ -76,18 +92,13 @@ object AppLogger {
         additionalInfo.forEach { (key, value) ->
             setCrashlyticsKey("critical_error_$key", value.toString())
         }
-
-        // Record to Crashlytics
-        recordException(error, Tags.SECURITY)
     }
 
     fun logNetworkError(endpoint: String, error: Exception, retryCount: Int = 0) {
         e(Tags.NETWORK, "Network error on $endpoint (retry: $retryCount): ${error.message}", error)
-        recordException(error, Tags.NETWORK)
     }
 
     fun logDatabaseError(operation: String, error: Exception, collection: String = "") {
         e(Tags.DATABASE, "Database error in $operation ($collection): ${error.message}", error)
-        recordException(error, Tags.DATABASE)
     }
 }

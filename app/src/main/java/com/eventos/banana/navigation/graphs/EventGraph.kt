@@ -133,6 +133,19 @@ fun NavGraphBuilder.eventGraph(
             }
         }
 
+        LaunchedEffect(vm) {
+            vm.navigationEvent.collect { event ->
+                when (event) {
+                    is EventDetailNavEvent.NavigateHome -> {
+                        navController.navigate(Screen.Home.route) { popUpTo(Screen.Home.route) { inclusive = false } }
+                    }
+                    is EventDetailNavEvent.NavigateHomeClearStack -> {
+                        navController.navigate(Screen.Home.route) { popUpTo(Screen.Home.route) { inclusive = true } }
+                    }
+                }
+            }
+        }
+
         LaunchedEffect(vm, sessionViewModel.currentUserId()) {
             vm.loadUserInteractionState(sessionViewModel.currentUserId())
         }
@@ -147,25 +160,16 @@ fun NavGraphBuilder.eventGraph(
             onJoinClick = { navController.navigate(Screen.Questionnaire(eventId).route) },
             onApproveClick = vm::approveParticipant,
             onRejectClick = vm::rejectParticipant,
-            onCancelEvent = { reason ->
-                vm.cancelEvent(reason)
-                navController.navigate(Screen.Home.route) { popUpTo(Screen.Home.route) { inclusive = false } }
-            },
-            onCloseEvent = {
-                vm.closeEvent()
-                navController.navigate(Screen.Home.route) { popUpTo(Screen.Home.route) { inclusive = false } }
-            },
-            onDeleteEvent = {
-                vm.deleteEvent()
-                navController.navigate(Screen.Home.route) { popUpTo(Screen.Home.route) { inclusive = true } }
-            },
+            onCancelEvent = { reason -> vm.cancelEvent(reason) },
+            onCloseEvent = { vm.closeEvent() },
+            onDeleteEvent = { vm.deleteEvent() },
             onRemoveParticipant = vm::removeParticipant,
             onRateUser = { targetUserId -> navController.navigate(Screen.RateUser(eventId, targetUserId).route) },
             onUserClick = { targetUserId ->
                 if (targetUserId == sessionViewModel.currentUserId()) {
-                    navController.navigate("profile")
+                    navController.navigate(Screen.Profile.route)
                 } else {
-                    navController.navigate("public_profile/$targetUserId")
+                    navController.navigate(Screen.PublicProfile(targetUserId).route)
                 }
             },
             onRateParticipants = { event ->
@@ -201,37 +205,18 @@ fun NavGraphBuilder.eventGraph(
             onResetAdUnlockState = vm::resetAdUnlockState,
             onEditEvent = { navController.navigate(Screen.EditEvent(eventId).route) },
             onShareInBanana = { targetUserId ->
-                val currentUid = sessionViewModel.currentUserId()
-                if (currentUid != null) {
-                    kotlinx.coroutines.MainScope().launch {
-                        val eventTitle = (vm.uiState.value as? com.eventos.banana.domain.model.EventDetailUiState.Success)?.event?.title ?: ""
-                        vm.sendSharedEventNotification(eventId, eventTitle, targetUserId, currentUid)
-                    }
-                }
+                vm.shareEventInBanana(targetUserId, sessionViewModel.currentUserId())
             },
             searchUsers = vm::searchUsers,
             onInviteCollaborator = { targetUserId ->
-                val currentUid = sessionViewModel.currentUserId()
-                if (currentUid != null) {
-                    kotlinx.coroutines.MainScope().launch {
-                        val eventTitle = (vm.uiState.value as? com.eventos.banana.domain.model.EventDetailUiState.Success)?.event?.title ?: ""
-                        vm.sendCollaboratorInvite(eventId, eventTitle, targetUserId, currentUid)
-                    }
-                }
+                vm.inviteCollaborator(targetUserId, sessionViewModel.currentUserId())
             },
             onAcceptCollaborator = {
-                val currentUid = sessionViewModel.currentUserId()
-                if (currentUid != null) {
-                    kotlinx.coroutines.MainScope().launch {
-                        val profile = vm.searchUsers(currentUid).firstOrNull()
-                        vm.acceptCollaboratorInvite(eventId, currentUid, profile?.nickname ?: "Usuario")
-                    }
-                }
+                val nickname = profileUiState.profile?.nickname
+                vm.acceptCollaboratorInvite(sessionViewModel.currentUserId(), nickname)
             },
             onUpdateDescription = { newDesc ->
-                kotlinx.coroutines.MainScope().launch {
-                    vm.updateEventDescription(eventId, newDesc)
-                }
+                vm.submitEventDescription(newDesc)
             }
         )
     }

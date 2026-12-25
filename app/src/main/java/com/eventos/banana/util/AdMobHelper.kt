@@ -2,6 +2,8 @@ package com.eventos.banana.util
 
 import android.app.Activity
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import com.eventos.banana.BuildConfig
 import com.google.android.gms.ads.AdError
 import com.google.android.gms.ads.AdRequest
@@ -11,10 +13,12 @@ import com.google.android.gms.ads.MobileAds
 import com.google.android.gms.ads.rewarded.RewardedAd
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import com.eventos.banana.core.logging.AppLogger
+import java.lang.ref.WeakReference
 
 object AdMobHelper {
     private const val TAG = "AdMobHelper"
     private val AD_UNIT_ID = BuildConfig.ADMOB_REWARDED_ID
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private var rewardedAd: RewardedAd? = null
     private var isAdLoading = false
@@ -23,30 +27,44 @@ object AdMobHelper {
      * Acción pendiente de ver un rewarded ad.
      * Se pueden acumular varias (p. ej. doble clic en "ver más"), el ad se
      * muestra una vez cargado y cada acción se resuelve al dismiss/fail.
+     * La Activity se guarda en WeakReference para evitar fugas de memoria.
      */
     private class PendingAdAction(
-        val activity: Activity,
+        activity: Activity,
         val onUserEarnedReward: () -> Unit,
         val onAdDismissed: () -> Unit,
         val onAdLoadFailed: (() -> Unit)?
-    )
+    ) {
+        private val activityRef = WeakReference(activity)
+        val activity: Activity? get() = activityRef.get()
+    }
 
     private val pendingActions = mutableListOf<PendingAdAction>()
 
     fun initialize(context: Context) {
-        MobileAds.initialize(context) {
+        val appContext = context.applicationContext
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { initialize(appContext) }
+            return
+        }
+        MobileAds.initialize(appContext) {
             AppLogger.d("AdMob initialized")
-            loadRewardedAd(context)
+            loadRewardedAd(appContext)
         }
     }
 
     fun loadRewardedAd(context: Context) {
+        val appContext = context.applicationContext
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { loadRewardedAd(appContext) }
+            return
+        }
         if (rewardedAd != null || isAdLoading) return
 
         isAdLoading = true
         val adRequest = AdRequest.Builder().build()
         RewardedAd.load(
-            context,
+            appContext,
             AD_UNIT_ID, // Use constant
             adRequest,
             object : RewardedAdLoadCallback() {
@@ -100,12 +118,18 @@ object AdMobHelper {
             showInternal(activity, onUserEarnedReward, onAdDismissed)
         } else {
             pendingActions.add(PendingAdAction(activity, onUserEarnedReward, onAdDismissed, onAdLoadFailed))
-            loadRewardedAd(activity)
+            loadRewardedAd(activity.applicationContext)
         }
     }
 
     private fun showInternal(action: PendingAdAction) {
-        showInternal(action.activity, action.onUserEarnedReward, action.onAdDismissed)
+        val activity = action.activity
+        if (activity == null || activity.isFinishing || activity.isDestroyed) {
+            AppLogger.w(TAG, "Skipping ad show: activity is no longer available")
+            action.onAdDismissed()
+            return
+        }
+        showInternal(activity, action.onUserEarnedReward, action.onAdDismissed)
     }
 
     private fun showInternal(
@@ -113,7 +137,13 @@ object AdMobHelper {
         onUserEarnedReward: () -> Unit,
         onAdDismissed: () -> Unit
     ) {
+        if (activity.isFinishing || activity.isDestroyed) {
+            AppLogger.w(TAG, "Skipping ad show: activity is finishing or destroyed")
+            onAdDismissed()
+            return
+        }
         val ad = rewardedAd ?: return
+        val appContext = activity.applicationContext
         ad.fullScreenContentCallback = object : FullScreenContentCallback() {
             override fun onAdClicked() {
                 AppLogger.d("Ad was clicked.")
@@ -123,14 +153,14 @@ object AdMobHelper {
                 AppLogger.d("Ad dismissed fullscreen content.")
                 rewardedAd = null
                 onAdDismissed()
-                loadRewardedAd(activity)
+                loadRewardedAd(appContext)
             }
 
             override fun onAdFailedToShowFullScreenContent(adError: AdError) {
                 AppLogger.e("Ad failed to show fullscreen content.")
                 rewardedAd = null
                 onAdDismissed()
-                loadRewardedAd(activity)
+                loadRewardedAd(appContext)
             }
 
             override fun onAdImpression() {

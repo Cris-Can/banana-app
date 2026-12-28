@@ -1,5 +1,6 @@
 package com.eventos.banana.data.repository
 
+import com.eventos.banana.data.remote.model.UserProfileDto
 import com.eventos.banana.domain.model.UserProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -170,4 +171,83 @@ class UserRepositoryDualReadTest {
         assertNull(merged.birthDate)
         assertNull(merged.latitude)
     }
+
+    @Test
+    fun `user root data excludes private and sensitive fields`() {
+        val data = buildUserRootData(sensitiveProfileDto, includeInvitationCode = false)
+
+        listOf(
+            "email",
+            "birthDate",
+            "age",
+            "latitude",
+            "longitude",
+            "fcmToken",
+            "blockedUsers",
+            "savedEventIds",
+            "invitationCode"
+        ).forEach { field ->
+            assertFalse("$field must not be written to root", data.containsKey(field))
+        }
+    }
+
+    @Test
+    fun `user root data preserves public profile fields`() {
+        val data = buildUserRootData(sensitiveProfileDto, includeInvitationCode = false)
+
+        assertEquals("uid_public", data["uid"])
+        assertEquals("PrivacyNick", data["nickname"])
+        assertEquals("Metropolitana", data["region"])
+        assertEquals("Providencia", data["commune"])
+        assertEquals("Chile", data["country"])
+        assertEquals("63h5", data["geohash"])
+        assertEquals(15, data["searchRadiusKm"])
+        assertEquals("NIGHT", data["appTheme"])
+        assertEquals(true, data["notifyEventsByCommune"])
+    }
+
+    @Test
+    fun `user root data includes non blank invitation code when requested`() {
+        val data = buildUserRootData(sensitiveProfileDto, includeInvitationCode = true)
+
+        assertEquals("INVITE123", data["invitationCode"])
+    }
+
+    @Test
+    fun `user root data omits null empty or blank invitation code when requested`() {
+        listOf(null, "", "   ").forEach { invitationCode ->
+            val data = buildUserRootData(
+                sensitiveProfileDto.copy(invitationCode = invitationCode),
+                includeInvitationCode = true
+            )
+
+            assertFalse(
+                "invitationCode must be omitted for ${invitationCode?.let { "'$it'" } ?: "null"}",
+                data.containsKey("invitationCode")
+            )
+        }
+    }
+
+    private val sensitiveProfileDto = UserProfileDto(
+        uid = "uid_public",
+        email = "private@test.local",
+        nickname = "PrivacyNick",
+        birthDate = 946684800000L,
+        age = 30,
+        region = "Metropolitana",
+        commune = "Providencia",
+        country = "Chile",
+        latitude = -33.12,
+        longitude = -70.65,
+        geohash = "63h5",
+        searchRadiusKm = 15,
+        notifyEventsByCommune = true,
+        notifyEventWall = false,
+        notifyByInterest = true,
+        fcmToken = "secret_fcm_token",
+        appTheme = "NIGHT",
+        blockedUsers = listOf("blocked_uid"),
+        savedEventIds = listOf("evt_saved"),
+        invitationCode = "INVITE123"
+    )
 }

@@ -7,6 +7,7 @@ import com.google.firebase.functions.FirebaseFunctions
 import com.eventos.banana.core.security.RateLimitManager
 import com.eventos.banana.core.error.ErrorMapper
 import com.eventos.banana.util.AppConstants
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 import com.eventos.banana.core.logging.AppLogger
 
@@ -39,9 +40,12 @@ class AuthRepository @Inject constructor(
                 .signInWithEmailAndPassword(email, password)
                 .await()
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLogger.e(TAG, "Login failed", e)
-            Result.failure(e)
+            val error = ErrorMapper.mapToRepositoryError(e, "login")
+            Result.failure(Exception(error.message))
         }
     }
 
@@ -67,9 +71,12 @@ class AuthRepository @Inject constructor(
                 .createUserWithEmailAndPassword(email, password)
                 .await()
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             AppLogger.e(TAG, "Registration failed", e)
-            Result.failure(e)
+            val error = ErrorMapper.mapToRepositoryError(e, "register")
+            Result.failure(Exception(error.message))
         }
     }
 

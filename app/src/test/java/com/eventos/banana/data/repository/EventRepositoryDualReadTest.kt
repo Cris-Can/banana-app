@@ -1,7 +1,11 @@
 package com.eventos.banana.data.repository
 
 import com.eventos.banana.data.remote.model.EventDto
+import com.google.firebase.firestore.FirebaseFirestore
+import io.mockk.every
+import io.mockk.mockk
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -95,5 +99,71 @@ class EventRepositoryDualReadTest {
 
         assertEquals(rootDto, merged)
         assertNull(EventDto().exactAddress)
+    }
+
+    @Test
+    fun `event root data omits exact coordinates, exact address and fcm token`() {
+        val data = extractRootData(sensitiveRootDto)
+
+        assertFalse("exactLatitude must not be written to root", data.containsKey("exactLatitude"))
+        assertFalse("exactLongitude must not be written to root", data.containsKey("exactLongitude"))
+        assertFalse("exactAddress must not be written to root", data.containsKey("exactAddress"))
+        assertFalse("fcmToken must not be written to root", data.containsKey("fcmToken"))
+    }
+
+    @Test
+    fun `event root data preserves public fields`() {
+        val data = extractRootData(sensitiveRootDto)
+
+        assertEquals("evt_public", data["id"])
+        assertEquals("creator_1", data["creatorId"])
+        assertEquals("Evento publico", data["title"])
+        assertEquals("Descripcion publica", data["description"])
+        assertEquals("DEPORTES", data["category"])
+        assertEquals("Chile", data["country"])
+        assertEquals("Metropolitana", data["region"])
+        assertEquals("Providencia", data["commune"])
+        assertEquals("Direccion publica aproximada", data["address"])
+        assertEquals(-33.45, data["latitude"] as Double, 0.0)
+        assertEquals(-70.66, data["longitude"] as Double, 0.0)
+        assertEquals("63h5", data["geohash"])
+        assertEquals("COMMUNE", data["notificationRange"])
+    }
+
+    private val sensitiveRootDto = EventDto(
+        id = "evt_public",
+        creatorId = "creator_1",
+        title = "Evento publico",
+        description = "Descripcion publica",
+        category = "DEPORTES",
+        country = "Chile",
+        region = "Metropolitana",
+        commune = "Providencia",
+        fcmToken = "secret_fcm_token",
+        address = "Direccion publica aproximada",
+        latitude = -33.45,
+        longitude = -70.66,
+        exactLatitude = -33.123456,
+        exactLongitude = -70.654321,
+        exactAddress = "Direccion exacta secreta",
+        geohash = "63h5",
+        notificationRange = "COMMUNE"
+    )
+
+    private fun extractRootData(dto: EventDto): Map<String, Any?> {
+        val firestore = mockk<FirebaseFirestore>()
+        every { firestore.collection("events") } returns mockk(relaxed = true)
+        val repository = EventRepository(
+            firestore = firestore,
+            notificationRepository = mockk(relaxed = true),
+            notificationHelper = mockk(relaxed = true),
+            storageDataSource = mockk(relaxed = true),
+            rateLimitManager = mockk(relaxed = true),
+            functions = mockk(relaxed = true)
+        )
+        val method = EventRepository::class.java.getDeclaredMethod("eventRootData", EventDto::class.java)
+        method.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        return method.invoke(repository, dto) as Map<String, Any?>
     }
 }

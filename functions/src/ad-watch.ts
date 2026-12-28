@@ -2,8 +2,6 @@ import * as admin from "firebase-admin";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { checkRateLimit } from "./rateLimiter";
 
-const db = admin.firestore();
-
 // Constantes del sistema de anuncios (deben coincidir con AppConstants en el cliente).
 export const ADS_MAX_UNLOCKS = 2;
 export const ADS_PER_UNLOCK = 2;
@@ -29,6 +27,107 @@ interface AdWatchRequest {
  * - `progress`: avance hacia el próximo desbloqueo (0 si unlocked).
  * - `capped`: true si se rechazó por el tope de desbloqueos.
  */
+export interface AdWatchComputation {
+  response: {
+    unlocked: boolean;
+    progress: number;
+    capped: boolean;
+    cappedReason?: string;
+    idempotent?: boolean;
+  };
+  shouldWrite: boolean;
+  rootUpdates: Record<string, unknown>;
+  privateUpdates: Record<string, unknown>;
+}
+
+/**
+ * Lógica pura de transición de estado para rewarded ads (testeable sin emulador).
+ */
+export function computeAdWatchState(
+  rawData: Record<string, unknown>,
+  nowMs: number,
+  requestId: string | null
+): AdWatchComputation {
+  let data: Record<string, unknown> = rawData;
+
+  // Idempotencia: mismo requestId ya procesado → no duplicar.
+  if (requestId != null && data.lastAdWatchRequestId === requestId) {
+    return {
+      response: {
+        unlocked: false,
+        progress: typeof data.adsWatchedProgress === "number" ? data.adsWatchedProgress : 0,
+        capped: false,
+        idempotent: true,
+      },
+      shouldWrite: false,
+      rootUpdates: {},
+      privateUpdates: {},
+    };
+  }
+
+  // Reset lazy del ciclo (30 días).
+  const cycleStart = typeof data.currentCycleStartDate === "number" ? data.currentCycleStartDate : 0;
+  const shouldResetCycle = cycleStart === 0 || nowMs - cycleStart >= CYCLE_MS;
+  const rootUpdates: Record<string, unknown> = {};
+
+  if (shouldResetCycle) {
+    data = {
+      ...data,
+      currentCycleStartDate: nowMs,
+      eventsCreatedInCycle: 0,
+      joinRequestsInCycle: 0,
+      adEventsUnlocked: 0,
+      adsWatchedProgress: 0,
+    };
+    rootUpdates.currentCycleStartDate = nowMs;
+    rootUpdates.eventsCreatedInCycle = 0;
+    rootUpdates.joinRequestsInCycle = 0;
+  }
+
+  let unlocked = false;
+  let progress = typeof data.adsWatchedProgress === "number" ? data.adsWatchedProgress : 0;
+  let unlockedCount = typeof data.adEventsUnlocked === "number" ? data.adEventsUnlocked : 0;
+
+  if (unlockedCount >= ADS_MAX_UNLOCKS) {
+    return {
+      response: { unlocked: false, progress, capped: true, cappedReason: "MAX_UNLOCKS" },
+      shouldWrite: false,
+      rootUpdates: {},
+      privateUpdates: {},
+    };
+  }
+
+  progress += 1;
+  if (progress >= ADS_PER_UNLOCK) {
+    progress = 0;
+    unlocked = true;
+    unlockedCount += 1;
+  }
+
+  rootUpdates.adEventsUnlocked = unlockedCount;
+  rootUpdates.adsWatchedProgress = progress;
+  if (requestId != null) {
+    rootUpdates.lastAdWatchRequestId = requestId;
+  }
+
+  const privateUpdates: Record<string, unknown> = {
+    adEventsUnlocked: unlockedCount,
+    adsWatchedProgress: progress,
+  };
+  if (shouldResetCycle) {
+    privateUpdates.currentCycleStartDate = nowMs;
+    privateUpdates.eventsCreatedInCycle = 0;
+    privateUpdates.joinRequestsInCycle = 0;
+  }
+
+  return {
+    response: { unlocked, progress, capped: false },
+    shouldWrite: true,
+    rootUpdates,
+    privateUpdates,
+  };
+}
+
 // Nota: activar { enforceAppCheck: true } cuando las métricas de Firebase App Check
 // muestren tráfico verificado de Play Integrity (proyecto 725444282356).
 // Nota: para antifraude fuerte, planificar verificación SSV (Server-Side Verification) de AdMob.
@@ -50,77 +149,20 @@ export const recordAdWatchSecure = onCall(async (request) => {
   }
 
   try {
+    const db = admin.firestore();
     const result = await db.runTransaction(async (tx) => {
       const userRef = db.collection("users").doc(uid);
       const userDoc = await tx.get(userRef);
       if (!userDoc.exists) {
         throw new HttpsError("not-found", "Usuario no encontrado.");
       }
-      let data: admin.firestore.DocumentData = userDoc.data() || {};
 
-      // Idempotencia: mismo requestId ya procesado → no duplicar.
-      if (requestId != null && data.lastAdWatchRequestId === requestId) {
-        return {
-          unlocked: false,
-          progress: typeof data.adsWatchedProgress === "number" ? data.adsWatchedProgress : 0,
-          capped: false,
-          idempotent: true,
-        };
+      const computed = computeAdWatchState(userDoc.data() || {}, Date.now(), requestId);
+      if (computed.shouldWrite) {
+        tx.update(userRef, computed.rootUpdates);
+        tx.set(userRef.collection("private").doc("data"), computed.privateUpdates, { merge: true });
       }
-
-      // Reset lazy del ciclo (30 días) dentro de la transacción.
-      const cycleStart = typeof data.currentCycleStartDate === "number" ? data.currentCycleStartDate : 0;
-      const now = Date.now();
-      const shouldResetCycle = cycleStart === 0 || now - cycleStart >= CYCLE_MS;
-      const updates: admin.firestore.UpdateData<admin.firestore.DocumentData> = {};
-
-      if (shouldResetCycle) {
-        data = Object.assign({}, data, {
-          currentCycleStartDate: now,
-          eventsCreatedInCycle: 0,
-          joinRequestsInCycle: 0,
-          adEventsUnlocked: 0,
-          adsWatchedProgress: 0,
-        });
-        updates.currentCycleStartDate = now;
-        updates.eventsCreatedInCycle = 0;
-        updates.joinRequestsInCycle = 0;
-      }
-
-      let unlocked = false;
-      let progress = typeof data.adsWatchedProgress === "number" ? data.adsWatchedProgress : 0;
-      let unlockedCount = typeof data.adEventsUnlocked === "number" ? data.adEventsUnlocked : 0;
-
-      if (unlockedCount >= ADS_MAX_UNLOCKS) {
-        return { unlocked: false, progress, capped: true, cappedReason: "MAX_UNLOCKS" };
-      }
-
-      progress += 1;
-      if (progress >= ADS_PER_UNLOCK) {
-        progress = 0;
-        unlocked = true;
-        unlockedCount += 1;
-      }
-
-      updates.adEventsUnlocked = unlockedCount;
-      updates.adsWatchedProgress = progress;
-      if (requestId != null) {
-        updates.lastAdWatchRequestId = requestId;
-      }
-      tx.update(userRef, updates);
-      // Fase 2 (Opción B): espejo en users/{uid}/private/data (sin lastAdWatchRequestId si no aplica).
-      const privateUpdates: Record<string, unknown> = {
-        adEventsUnlocked: unlockedCount,
-        adsWatchedProgress: progress,
-      };
-      if (shouldResetCycle) {
-        privateUpdates.currentCycleStartDate = now;
-        privateUpdates.eventsCreatedInCycle = 0;
-        privateUpdates.joinRequestsInCycle = 0;
-      }
-      tx.set(userRef.collection("private").doc("data"), privateUpdates, { merge: true });
-
-      return { unlocked, progress, capped: false };
+      return computed.response;
     });
 
     return { success: true, ...result };

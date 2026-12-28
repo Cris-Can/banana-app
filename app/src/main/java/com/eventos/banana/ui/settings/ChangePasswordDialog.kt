@@ -22,12 +22,17 @@ fun ChangePasswordDialog(
     var resultMessage by remember { mutableStateOf<String?>(null) }
     var isSuccess by remember { mutableStateOf(false) }
     var passwordError by remember { mutableStateOf<String?>(null) }
-    val context = LocalContext.current
+    val passwordShortMsg = stringResource(com.eventos.banana.R.string.auth_password_error_short)
+    val passwordUpperMsg = stringResource(com.eventos.banana.R.string.auth_password_error_upper)
+    val passwordDigitMsg = stringResource(com.eventos.banana.R.string.auth_password_error_digit)
+    val completeFieldsMsg = stringResource(com.eventos.banana.R.string.settings_complete_fields)
+    val passwordsMismatchMsg = stringResource(com.eventos.banana.R.string.settings_passwords_mismatch)
+    val unknownErrorMsg = stringResource(com.eventos.banana.R.string.settings_unknown_error)
 
     fun validatePassword(pass: String): String? {
-        if (pass.length < 8) return context.getString(com.eventos.banana.R.string.auth_password_error_short)
-        if (!pass.any { it.isUpperCase() }) return context.getString(com.eventos.banana.R.string.auth_password_error_upper)
-        if (!pass.any { it.isDigit() }) return context.getString(com.eventos.banana.R.string.auth_password_error_digit)
+        if (pass.length < 8) return passwordShortMsg
+        if (!pass.any { it.isUpperCase() }) return passwordUpperMsg
+        if (!pass.any { it.isDigit() }) return passwordDigitMsg
         return null
     }
 
@@ -62,8 +67,8 @@ fun ChangePasswordDialog(
                         singleLine = true,
                         isError = passwordError != null,
                         supportingText = {
-                            if (passwordError != null) Text(passwordError!!)
-                            else Text(stringResource(com.eventos.banana.R.string.auth_password_requirements))
+                            passwordError?.let { Text(it) }
+                                ?: Text(stringResource(com.eventos.banana.R.string.auth_password_requirements))
                         },
                         visualTransformation = PasswordVisualTransformation(),
                         enabled = !isSaving,
@@ -104,7 +109,7 @@ fun ChangePasswordDialog(
                 Button(
                     onClick = {
                         if (currentPassword.isBlank() || newPassword.isBlank() || confirmPassword.isBlank()) {
-                            resultMessage = context.getString(com.eventos.banana.R.string.settings_complete_fields)
+                            resultMessage = completeFieldsMsg
                             return@Button
                         }
                         val validationError = validatePassword(newPassword)
@@ -113,7 +118,7 @@ fun ChangePasswordDialog(
                             return@Button
                         }
                         if (newPassword != confirmPassword) {
-                            resultMessage = context.getString(com.eventos.banana.R.string.settings_passwords_mismatch)
+                            resultMessage = passwordsMismatchMsg
                             return@Button
                         }
                         isSaving = true
@@ -124,7 +129,7 @@ fun ChangePasswordDialog(
                                 isSuccess = true
                                 resultMessage = msg
                             } else {
-                                resultMessage = msg ?: context.getString(com.eventos.banana.R.string.settings_unknown_error)
+                                resultMessage = msg ?: unknownErrorMsg
                             }
                         }
                     },

@@ -27,7 +27,8 @@ fun ReportCard(
     val reportedId = report["reportedId"] as? String ?: ""
     val reporterId = report["reporterId"] as? String ?: ""
     val timestamp = (report["timestamp"] as? com.google.firebase.Timestamp)?.toDate()?.time ?: System.currentTimeMillis()
-    val dateStr = DateTimeFormatter.ofPattern("dd MMM HH:mm", Locale.getDefault()).format(Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).toLocalDateTime())
+    val currentLocale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val dateStr = DateTimeFormatter.ofPattern("dd MMM HH:mm", currentLocale).format(Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).toLocalDateTime())
 
     Card(
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),

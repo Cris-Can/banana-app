@@ -174,9 +174,10 @@ fun EventDetailScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.DateRange, null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(8.dp))
+                        val currentLocale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
                         val dateFormat = DateTimeFormatter.ofPattern("EEEE d 'de' MMMM, HH:mm", Locale.forLanguageTag("es-ES"))
                         val dateStr = dateFormat.format(Instant.ofEpochMilli(event.startAt).atZone(ZoneId.systemDefault()).toLocalDateTime())
-                            .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
+                            .replaceFirstChar { if (it.isLowerCase()) it.titlecase(currentLocale) else it.toString() }
                         Text(dateStr, style = MaterialTheme.typography.bodyLarge)
                     }
 

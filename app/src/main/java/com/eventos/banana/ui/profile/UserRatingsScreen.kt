@@ -122,7 +122,8 @@ fun UserRatingsScreen(
                         if (uiState.viewerProfile?.isGold != true) {
                             // Banner de Saldo
                             val expiryDate = if (uiState.creditsExpiry > 0) {
-                                DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.getDefault()).format(Instant.ofEpochMilli(uiState.creditsExpiry).atZone(ZoneId.systemDefault()).toLocalDate())
+                                val currentLocale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+                                DateTimeFormatter.ofPattern("dd/MM/yyyy", currentLocale).format(Instant.ofEpochMilli(uiState.creditsExpiry).atZone(ZoneId.systemDefault()).toLocalDate())
                             } else {
                                 "-"
                             }
@@ -226,7 +227,8 @@ fun RatingItemCard(
     onGoGold: () -> Unit
 ) {
     val rating = item.rating
-    val dateFormat = DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.getDefault())
+    val currentLocale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val dateFormat = DateTimeFormatter.ofPattern("dd MMM yyyy", currentLocale)
     val dateStr = dateFormat.format(Instant.ofEpochMilli(rating.timestamp).atZone(ZoneId.systemDefault()).toLocalDate())
 
     BananaCard {

@@ -111,6 +111,7 @@ fun EmailVerificationScreen(
                 if (isLoading) {
                     CircularProgressIndicator()
                 } else {
+                    val notVerifiedYetMsg = stringResource(com.eventos.banana.R.string.email_verify_not_yet)
                     Button(
                         onClick = {
                             isLoading = true
@@ -120,7 +121,7 @@ fun EmailVerificationScreen(
                                 if (isEmailVerified) {
                                     onVerified()
                                 } else {
-                                    message = context.getString(com.eventos.banana.R.string.email_verify_not_yet)
+                                    message = notVerifiedYetMsg
                                     isLoading = false
                                 }
                             }

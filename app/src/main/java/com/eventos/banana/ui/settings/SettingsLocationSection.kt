@@ -77,6 +77,7 @@ fun SettingsLocationSection(
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically()
             ) {
+                val locationDetectErrorMsg = stringResource(com.eventos.banana.R.string.settings_location_detect_error)
                 TextButton(
                     onClick = {
                         scope.launch {
@@ -98,7 +99,7 @@ fun SettingsLocationSection(
                                 }
                             } else {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                Toast.makeText(context, context.getString(com.eventos.banana.R.string.settings_location_detect_error), Toast.LENGTH_LONG).show()
+                                Toast.makeText(context, locationDetectErrorMsg, Toast.LENGTH_LONG).show()
                             }
                             isDetecting = false
                         }
@@ -111,6 +112,7 @@ fun SettingsLocationSection(
         }
 
         if (showPlaceSearchDialog) {
+            val coordinatesErrorMsg = stringResource(com.eventos.banana.R.string.settings_coordinates_error)
             GooglePlacesSearchDialog(
                 onDismiss = { showPlaceSearchDialog = false },
                 onPlaceSelected = { placeId, fullText ->
@@ -142,7 +144,7 @@ fun SettingsLocationSection(
                         isFetchingCoordinates = false
                     }.addOnFailureListener {
                         isFetchingCoordinates = false
-                        Toast.makeText(context, context.getString(com.eventos.banana.R.string.settings_coordinates_error), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, coordinatesErrorMsg, Toast.LENGTH_SHORT).show()
                     }
                 }
             )

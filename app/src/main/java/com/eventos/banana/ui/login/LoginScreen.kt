@@ -121,6 +121,12 @@ fun LoginScreen(
         acceptedTerms = false
     }
 
+    val registerSuccessMsg = stringResource(com.eventos.banana.R.string.auth_register_success)
+    val invalidEmailMsg = stringResource(com.eventos.banana.R.string.auth_invalid_email)
+    val recoverSuccessMsg = stringResource(com.eventos.banana.R.string.auth_recover_success)
+    val ageErrorMsg = stringResource(com.eventos.banana.R.string.auth_age_error)
+    val birthdateRequiredMsg = stringResource(com.eventos.banana.R.string.auth_birthdate_required)
+
     // Handle successful registration
     LaunchedEffect(registerUiState.isSuccess) {
         if (registerUiState.isSuccess) {
@@ -128,7 +134,7 @@ fun LoginScreen(
             isRegistering = false
             // Show success message
             snackbarHostState.showSnackbar(
-                context.getString(com.eventos.banana.R.string.auth_register_success),
+                registerSuccessMsg,
                 duration = SnackbarDuration.Long
             )
         }
@@ -192,12 +198,12 @@ fun LoginScreen(
                     value = email,
                     onValueChange = { 
                         email = it
-                        emailError = if (validateEmail(it)) null else context.getString(com.eventos.banana.R.string.auth_invalid_email)
+                        emailError = if (validateEmail(it)) null else invalidEmailMsg
                     },
                     label = { Text(stringResource(com.eventos.banana.R.string.auth_email_hint)) },
                     isError = emailError != null,
                     supportingText = {
-                        if (emailError != null) Text(emailError!!)
+                        emailError?.let { Text(it) }
                     },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
@@ -300,7 +306,7 @@ fun LoginScreen(
                                                     if (success) {
                                                         snackbarHostState.currentSnackbarData?.dismiss()
                                                         scope.launch {
-                                                             snackbarHostState.showSnackbar(context.getString(com.eventos.banana.R.string.auth_recover_success))
+                                                             snackbarHostState.showSnackbar(recoverSuccessMsg)
                                                         }
                                                     } else {
                                                         scope.launch {
@@ -505,7 +511,7 @@ fun LoginScreen(
                                         birthDate = selectedDate
                                         ageError = null
                                     } else {
-                                        ageError = context.getString(com.eventos.banana.R.string.auth_age_error)
+                                        ageError = ageErrorMsg
                                     }
                                 }
                                 showDatePicker = false
@@ -612,12 +618,13 @@ fun LoginScreen(
                         if (validateEmail(email)) {
                             if (isRegistering) {
                                 // Validación final de edad
-                                if (birthDate == null) {
-                                    ageError = context.getString(com.eventos.banana.R.string.auth_birthdate_required)
+                                val selectedBirthDate = birthDate
+                                if (selectedBirthDate == null) {
+                                    ageError = birthdateRequiredMsg
                                     return@BananaButton
                                 }
-                                if (!com.eventos.banana.util.AgeCalculator.isAdult(birthDate!!)) {
-                                    ageError = context.getString(com.eventos.banana.R.string.auth_age_error)
+                                if (!com.eventos.banana.util.AgeCalculator.isAdult(selectedBirthDate)) {
+                                    ageError = ageErrorMsg
                                     return@BananaButton
                                 }
                                 if (commune.isBlank()) {
@@ -625,7 +632,7 @@ fun LoginScreen(
                                     return@BananaButton
                                 }
                                 onRegister(
-                                    email, password, nickname, birthDate!!,
+                                    email, password, nickname, selectedBirthDate,
                                     commune, selectedRegion, selectedCountry,
                                     selectedLat, selectedLng, invitationCode.ifBlank { null },
                                     selectedPhotoUri

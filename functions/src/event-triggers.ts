@@ -110,27 +110,40 @@ export const onEventCreatedNotifyZone = onDocumentCreated(
 
       const eventLat = eventData.latitude;
       const eventLng = eventData.longitude;
+      const locationCandidates: Array<{ uid: string; rootData: admin.firestore.DocumentData }> = [];
 
       const processLocationDoc = (doc: admin.firestore.QueryDocumentSnapshot) => {
         if (doc.id === creatorId || recipientsMap.has(doc.id)) return;
-        const userData = doc.data();
-        const userLat = userData.latitude;
-        const userLng = userData.longitude;
-        const userRadius = userData.searchRadiusKm ?? 20;
-
-        if (userLat != null && userLng != null && eventLat != null && eventLng != null) {
-          const distance = haversineKm(eventLat, eventLng, userLat, userLng);
-          if (distance > userRadius * rangeFactor) return;
-        }
-
-        recipientsMap.set(doc.id, {
-          title: isBoosted ? "¡Evento Destacado cerca de ti! 🔥" : "Nuevo evento cerca de ti 📍",
-          message: `Se creó un evento en tu zona: ${title}`,
-          reason: 'location'
-        });
+        locationCandidates.push({ uid: doc.id, rootData: doc.data() });
       };
 
       await processQueryInBatches(locationQuery, processLocationDoc);
+
+      // Leer lat/lng/searchRadiusKm desde users/{uid}/private/data (fallback a raíz).
+      const CHUNK = 100;
+      for (let i = 0; i < locationCandidates.length; i += CHUNK) {
+        const slice = locationCandidates.slice(i, i + CHUNK);
+        const privateRefs = slice.map((c) => db.collection("users").doc(c.uid).collection("private").doc("data"));
+        const privateSnaps = await db.getAll(...privateRefs);
+
+        slice.forEach((candidate, idx) => {
+          const privData = privateSnaps[idx].exists ? privateSnaps[idx].data() : undefined;
+          const userLat = privData?.latitude ?? candidate.rootData.latitude;
+          const userLng = privData?.longitude ?? candidate.rootData.longitude;
+          const userRadius = privData?.searchRadiusKm ?? candidate.rootData.searchRadiusKm ?? 20;
+
+          if (userLat != null && userLng != null && eventLat != null && eventLng != null) {
+            const distance = haversineKm(eventLat, eventLng, userLat, userLng);
+            if (distance > userRadius * rangeFactor) return;
+          }
+
+          recipientsMap.set(candidate.uid, {
+            title: isBoosted ? "¡Evento Destacado cerca de ti! 🔥" : "Nuevo evento cerca de ti 📍",
+            message: `Se creó un evento en tu zona: ${title}`,
+            reason: 'location'
+          });
+        });
+      }
 
       // 🎯 STEP 3: PERSIST IN BATCH
       if (recipientsMap.size === 0) {

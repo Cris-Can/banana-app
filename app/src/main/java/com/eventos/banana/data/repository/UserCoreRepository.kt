@@ -90,7 +90,7 @@ class UserCoreRepository @Inject constructor(
     suspend fun saveUserProfile(profile: UserProfile): Result<Unit> {
         return try {
             val dto = UserProfileDto.fromDomain(profile)
-            users.document(profile.uid).set(dto).await()
+            users.document(profile.uid).set(buildUserRootData(dto)).await()
             syncUserPrivateData(profile.uid, userPrivateData(profile))
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -205,10 +205,9 @@ class UserCoreRepository @Inject constructor(
     }
 
     suspend fun updateLocation(uid: String, region: String, commune: String, country: String? = null, lat: Double? = null, lng: Double? = null, geohash: String? = null) {
+        // En raíz solo ubicación aproximada; lat/lng exactas se guardan en private/data.
         val updates = mutableMapOf<String, Any>("region" to region, "commune" to commune)
         if (country != null) updates["country"] = country
-        if (lat != null) updates["latitude"] = lat
-        if (lng != null) updates["longitude"] = lng
         if (geohash != null) updates["geohash"] = geohash
         users.document(uid).update(updates).await()
         val privateUpdates = mutableMapOf<String, Any?>()
@@ -409,4 +408,74 @@ internal fun mergeUserPrivateProfile(
         notificationRetentionDays = intValue("notificationRetentionDays") ?: root.notificationRetentionDays,
         subscribedCategories = stringListValue("subscribedCategories") ?: root.subscribedCategories
     )
+}
+
+/**
+ * Payload raíz de `users/{uid}` sin campos privados/sensibles (que viven en `private/data`).
+ * Se construye como mapa explícito para que las claves omitidas no se escriban como `null`.
+ * `invitationCode` solo se incluye en la creación inicial si está presente (`onUserCreated` lo consume).
+ */
+internal fun buildUserRootData(
+    dto: UserProfileDto,
+    includeInvitationCode: Boolean = false
+): Map<String, Any?> {
+    val data = mutableMapOf<String, Any?>(
+        "uid" to dto.uid,
+        "nickname" to dto.nickname,
+        "region" to dto.region,
+        "commune" to dto.commune,
+        "country" to dto.country,
+        "geohash" to dto.geohash,
+        "searchRadiusKm" to dto.searchRadiusKm,
+        "notifyEventsByCommune" to dto.notifyEventsByCommune,
+        "notifyEventWall" to dto.notifyEventWall,
+        "notifyByInterest" to dto.notifyByInterest,
+        "appTheme" to dto.appTheme,
+        "isVerified" to dto.isVerified,
+        "identityVerified" to dto.identityVerified,
+        "score" to dto.score,
+        "ratingSum" to dto.ratingSum,
+        "ratingCount" to dto.ratingCount,
+        "averageScore" to dto.averageScore,
+        "ratingCredits" to dto.ratingCredits,
+        "ratingCreditsExpiry" to dto.ratingCreditsExpiry,
+        "revealedRatingIds" to dto.revealedRatingIds,
+        "isGold" to dto.isGoldStored,
+        "isFounder" to dto.isFounder,
+        "aboutMe" to dto.aboutMe,
+        "interests" to dto.interests,
+        "profilePictureUrl" to dto.profilePictureUrl,
+        "coverPhotoUrl" to dto.coverPhotoUrl,
+        "photos" to dto.photos,
+        "profileViews" to dto.profileViews,
+        "recentViewers" to dto.recentViewers,
+        "friendCount" to dto.friendCount,
+        "pendingRequestsReceivedCount" to dto.pendingRequestsReceivedCount,
+        "pendingRequestsSentCount" to dto.pendingRequestsSentCount,
+        "admin" to dto.admin,
+        "banned" to dto.isBanned,
+        "subscriptionType" to dto.subscriptionType,
+        "subscriptionExpiry" to dto.subscriptionExpiry,
+        "currentCycleStartDate" to dto.currentCycleStartDate,
+        "eventsCreatedInCycle" to dto.eventsCreatedInCycle,
+        "joinRequestsInCycle" to dto.joinRequestsInCycle,
+        "adEventsUnlocked" to dto.adEventsUnlocked,
+        "adsWatchedProgress" to dto.adsWatchedProgress,
+        "subscribedCategories" to dto.subscribedCategories,
+        "eventsRequestedCount" to dto.eventsRequestedCount,
+        "eventsAttendedCount" to dto.eventsAttendedCount,
+        "eventsCreatedLifetime" to dto.eventsCreatedLifetime,
+        "isLegacyMigrated" to dto.isLegacyMigrated,
+        "isProfileVisible" to dto.isProfileVisible,
+        "notificationRetentionDays" to dto.notificationRetentionDays,
+        "notificationsReady" to dto.notificationsReady,
+        "shadowBanned" to dto.shadowBanned,
+        "ratingStreak" to dto.ratingStreak,
+        "lastRatingWeek" to dto.lastRatingWeek,
+        "createdAt" to dto.createdAt
+    )
+    if (includeInvitationCode && !dto.invitationCode.isNullOrBlank()) {
+        data["invitationCode"] = dto.invitationCode
+    }
+    return data
 }

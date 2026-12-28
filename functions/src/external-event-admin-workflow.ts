@@ -145,9 +145,6 @@ export const approveExternalEvent = onCall({ secrets: [placesApiKey] }, async (r
     address: merged.address || merged.commune,
     latitude: merged.latitude,
     longitude: merged.longitude,
-    exactLatitude: merged.latitude,
-    exactLongitude: merged.longitude,
-    exactAddress: merged.address || merged.commune,
     eventTimestamp: startAt,
     createdAt: Date.now(),
     startAt: startAt,
@@ -171,16 +168,15 @@ export const approveExternalEvent = onCall({ secrets: [placesApiKey] }, async (r
     geohash: geohash,
     notificationRange: merged.notificationRange || "COMMUNE",
     isAdultContent: merged.isAdultContent === true,
-    fcmToken: null,
     notifyEventsByCommune: false,
     sourceUrl: merged.eventUrl || null,
   };
 
   await eventRef.set(eventData);
   await eventRef.collection("private").doc("access").set({
-    exactLatitude: eventData.exactLatitude,
-    exactLongitude: eventData.exactLongitude,
-    exactAddress: eventData.exactAddress,
+    exactLatitude: merged.latitude,
+    exactLongitude: merged.longitude,
+    exactAddress: merged.address || merged.commune,
     rejectedParticipants: [],
     pendingCollaboratorInvites: [],
   }, { merge: true });
@@ -276,9 +272,6 @@ export const publishExternalEvent = onCall(async (request) => {
     address: input.address || input.commune,
     latitude: input.latitude,
     longitude: input.longitude,
-    exactLatitude: input.latitude,
-    exactLongitude: input.longitude,
-    exactAddress: input.address || input.commune,
     eventTimestamp: input.startAt,
     createdAt: Date.now(),
     startAt: input.startAt,
@@ -302,7 +295,6 @@ export const publishExternalEvent = onCall(async (request) => {
     geohash: geohash,
     notificationRange: input.notificationRange || "COMMUNE",
     isAdultContent: input.isAdultContent ?? false,
-    fcmToken: null,
     notifyEventsByCommune: false,
     sourceUrl: input.url || null,
   });

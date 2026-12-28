@@ -158,23 +158,25 @@ export const cleanupOrphanedTokens = onSchedule(
     const BATCH_SIZE = 500;
 
     try {
-      const usersWithTokens = await db.collection("users")
+      const privateWithTokens = await db.collectionGroup("private")
         .where("fcmToken", "!=", "")
         .get();
 
-      console.log(`[TOKEN_CLEANUP] Found ${usersWithTokens.size} users with tokens.`);
-
-      // Mapear docs por token para poder recuperar el doc al procesar resultados
       const tokenToDocId = new Map<string, string>();
       const allTokens: string[] = [];
 
-      for (const userDoc of usersWithTokens.docs) {
-        const token = userDoc.data().fcmToken;
+      for (const privateDoc of privateWithTokens.docs) {
+        if (privateDoc.id !== "data") continue;
+        const userId = privateDoc.ref.parent.parent?.id;
+        if (!userId) continue;
+        const token = privateDoc.data().fcmToken;
         if (token && typeof token === "string") {
           allTokens.push(token);
-          tokenToDocId.set(token, userDoc.id);
+          tokenToDocId.set(token, userId);
         }
       }
+
+      console.log(`[TOKEN_CLEANUP] Found ${allTokens.length} users with tokens (private/data).`);
 
       let cleaned = 0;
       let valid = 0;
@@ -204,11 +206,13 @@ export const cleanupOrphanedTokens = onSchedule(
             if (INVALID_CODES.includes(errorCode)) {
               const docId = tokenToDocId.get(token);
               if (docId) {
-                firestoreBatch.update(db.collection("users").doc(docId), {
-                  fcmToken: admin.firestore.FieldValue.delete(),
-                });
                 firestoreBatch.set(
                   db.collection("users").doc(docId).collection("private").doc("data"),
+                  { fcmToken: admin.firestore.FieldValue.delete() },
+                  { merge: true }
+                );
+                firestoreBatch.set(
+                  db.collection("users").doc(docId),
                   { fcmToken: admin.firestore.FieldValue.delete() },
                   { merge: true }
                 );

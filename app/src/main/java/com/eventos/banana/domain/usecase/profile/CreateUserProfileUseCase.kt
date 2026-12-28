@@ -1,6 +1,8 @@
 package com.eventos.banana.domain.usecase.profile
 
 import com.eventos.banana.core.logging.AppLogger
+import com.eventos.banana.data.remote.model.UserProfileDto
+import com.eventos.banana.data.repository.buildUserRootData
 import com.eventos.banana.data.repository.UserRepository
 import com.eventos.banana.domain.model.UserProfile
 import com.google.firebase.firestore.FirebaseFirestore
@@ -23,9 +25,15 @@ class CreateUserProfileUseCase @Inject constructor(
             // 1. El incremento de config/stats/userCount
             // 2. La asignación de estatus FOUNDER si el invitationCode es válido.
             
+            // La raíz no incluye PII ni campos privados; invitationCode solo se escribe aquí
+            // en la creación inicial (onUserCreated lo procesa y luego lo elimina).
+            val rootData = buildUserRootData(
+                dto = UserProfileDto.fromDomain(profile),
+                includeInvitationCode = true
+            )
             firestore.collection("users")
                 .document(profile.uid)
-                .set(profile)
+                .set(rootData)
                 .await()
 
             // Dual-write: campos privados iniciales permitidos por regla (sin campos protegidos).

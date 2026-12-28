@@ -27,17 +27,6 @@ class UserSocialRepository @Inject constructor(
     private fun privateDataDocument(uid: String) =
         users.document(uid).collection("private").document("data")
 
-    private suspend fun syncUserPrivateData(uid: String, fields: Map<String, Any?>) {
-        if (fields.isEmpty()) return
-        try {
-            privateDataDocument(uid).set(fields, SetOptions.merge()).await()
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            AppLogger.w("UserSocialRepository", "No se pudo sincronizar users/$uid/private/data: ${e.message}")
-        }
-    }
-
     // =====================================================
     // 🤝 SISTEMA DE AMISTADES (BACKEND-DRIVEN VIA CLOUD FUNCTIONS)
     // =====================================================
@@ -101,10 +90,13 @@ class UserSocialRepository @Inject constructor(
             } else {
                 FieldValue.arrayRemove(eventId)
             }
-            users.document(uid).update("savedEventIds", update).await()
-            syncUserPrivateData(uid, mapOf("savedEventIds" to update))
+            // savedEventIds vive solo en users/{uid}/private/data.
+            privateDataDocument(uid)
+                .set(mapOf("savedEventIds" to update), SetOptions.merge())
+                .await()
             Result.success(Unit)
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(e, "toggleEventSaved error")
             Result.failure(e)
         }
@@ -160,20 +152,25 @@ class UserSocialRepository @Inject constructor(
     // =====================================================
     suspend fun blockUser(currentUid: String, targetUid: String): Result<Unit> {
         return try {
-            users.document(currentUid).update("blockedUsers", FieldValue.arrayUnion(targetUid)).await()
-            syncUserPrivateData(currentUid, mapOf("blockedUsers" to FieldValue.arrayUnion(targetUid)))
+            // blockedUsers vive solo en users/{uid}/private/data.
+            privateDataDocument(currentUid)
+                .set(mapOf("blockedUsers" to FieldValue.arrayUnion(targetUid)), SetOptions.merge())
+                .await()
             Result.success(Unit)
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             Result.failure(e)
         }
     }
 
     suspend fun unblockUser(currentUid: String, targetUid: String): Result<Unit> {
         return try {
-            users.document(currentUid).update("blockedUsers", FieldValue.arrayRemove(targetUid)).await()
-            syncUserPrivateData(currentUid, mapOf("blockedUsers" to FieldValue.arrayRemove(targetUid)))
+            privateDataDocument(currentUid)
+                .set(mapOf("blockedUsers" to FieldValue.arrayRemove(targetUid)), SetOptions.merge())
+                .await()
             Result.success(Unit)
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             Result.failure(e)
         }
     }

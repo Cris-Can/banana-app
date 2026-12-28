@@ -33,9 +33,13 @@ async function validateUserInteraction(senderUid: string, targetUid: string) {
         return { isValid: false, error: { code: "failed-precondition", message: "No puedes interactuar contigo mismo." } };
     }
 
-    const [senderDoc, targetDoc] = await Promise.all([
-        db.collection("users").doc(senderUid).get(),
-        db.collection("users").doc(targetUid).get()
+    const senderRef = db.collection("users").doc(senderUid);
+    const targetRef = db.collection("users").doc(targetUid);
+    const [senderDoc, targetDoc, senderPrivateDoc, targetPrivateDoc] = await Promise.all([
+        senderRef.get(),
+        targetRef.get(),
+        senderRef.collection("private").doc("data").get(),
+        targetRef.collection("private").doc("data").get()
     ]);
 
     if (!senderDoc.exists || !targetDoc.exists) {
@@ -44,11 +48,17 @@ async function validateUserInteraction(senderUid: string, targetUid: string) {
 
     const senderData = senderDoc.data() || {};
     const targetData = targetDoc.data() || {};
+    const senderBlocked = (senderPrivateDoc.exists && Array.isArray(senderPrivateDoc.data()?.blockedUsers))
+        ? senderPrivateDoc.data()!.blockedUsers
+        : (senderData.blockedUsers || []);
+    const targetBlocked = (targetPrivateDoc.exists && Array.isArray(targetPrivateDoc.data()?.blockedUsers))
+        ? targetPrivateDoc.data()!.blockedUsers
+        : (targetData.blockedUsers || []);
 
-    if ((targetData.blockedUsers || []).includes(senderUid)) {
+    if (targetBlocked.includes(senderUid)) {
         return { isValid: false, error: { code: "permission-denied", message: "No puedes interactuar con este usuario." } };
     }
-    if ((senderData.blockedUsers || []).includes(targetUid)) {
+    if (senderBlocked.includes(targetUid)) {
         return { isValid: false, error: { code: "permission-denied", message: "Has bloqueado a este usuario." } };
     }
 

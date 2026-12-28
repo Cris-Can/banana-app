@@ -35,14 +35,61 @@ class EventRepository @Inject constructor(
     private val eventsCollection = firestore.collection("events")
 
     private companion object {
-        val EVENT_PRIVATE_ACCESS_FIELDS = setOf(
+        // Campos que solo pueden vivir en events/{id}/private/access.
+        val EVENT_PRIVATE_ONLY_FIELDS = setOf(
             "exactLatitude",
             "exactLongitude",
             "exactAddress",
+            "fcmToken"
+        )
+        // Campos que además se replican en private/access (rejected/pending siguen en raíz por reglas).
+        val EVENT_PRIVATE_ACCESS_FIELDS = EVENT_PRIVATE_ONLY_FIELDS + setOf(
             "rejectedParticipants",
             "pendingCollaboratorInvites"
         )
     }
+
+    private fun eventRootData(dto: EventDto): Map<String, Any?> = mapOf(
+        "id" to dto.id,
+        "creatorId" to dto.creatorId,
+        "imageUrl" to dto.imageUrl,
+        "title" to dto.title,
+        "description" to dto.description,
+        "category" to dto.category,
+        "eventType" to dto.eventType,
+        "country" to dto.country,
+        "region" to dto.region,
+        "commune" to dto.commune,
+        "notifyEventsByCommune" to dto.notifyEventsByCommune,
+        "address" to dto.address,
+        "latitude" to dto.latitude,
+        "longitude" to dto.longitude,
+        "eventTimestamp" to dto.eventTimestamp,
+        "createdAt" to dto.createdAt,
+        "startAt" to dto.startAt,
+        "endAt" to dto.endAt,
+        "expiresAt" to dto.expiresAt,
+        "maxParticipants" to dto.maxParticipants,
+        "isPublic" to dto.isPublic,
+        "approvalRequired" to dto.approvalRequired,
+        "joinQuestions" to dto.joinQuestions,
+        "status" to dto.status,
+        "cancelledAt" to dto.cancelledAt,
+        "cancelReason" to dto.cancelReason,
+        "approvedParticipants" to dto.approvedParticipants,
+        "collaborators" to dto.collaborators,
+        "pendingCollaboratorInvites" to dto.pendingCollaboratorInvites,
+        "pendingRequests" to dto.pendingRequests,
+        "rejectedParticipants" to dto.rejectedParticipants,
+        "minimumScore" to dto.minimumScore,
+        "ratingDeadline" to dto.ratingDeadline,
+        "canBeRated" to dto.canBeRated,
+        "isBoosted" to dto.isBoosted,
+        "boostExpiry" to dto.boostExpiry,
+        "geohash" to dto.geohash,
+        "notificationRange" to dto.notificationRange,
+        "isAdultContent" to dto.isAdultContent
+    )
 
     private fun privateAccessDocument(eventId: String) =
         eventsCollection.document(eventId).collection("private").document("access")
@@ -116,18 +163,20 @@ class EventRepository @Inject constructor(
                 approvedParticipants = listOf(event.creatorId),
                 pendingRequests = emptyList(),
                 rejectedParticipants = emptyList(),
-                pendingCollaboratorInvites = emptyList(),
-                fcmToken = null
+                pendingCollaboratorInvites = emptyList()
             )
 
             val eventDto = EventDto.fromDomain(eventWithId)
-            docRef.set(eventDto).await()
+            // Raíz sin PII ni coordenadas exactas; el payload raíz se construye explícitamente
+            // porque Firestore serializa también propiedades nulas de los POJO.
+            docRef.set(eventRootData(eventDto)).await()
 
-            // Fase 2 Opción B: escribir también los campos sensibles en private/access.
+            // Los campos sensibles viven solo en private/access.
             val privateAccessData = mapOf(
                 "exactLatitude" to eventWithId.exactLatitude,
                 "exactLongitude" to eventWithId.exactLongitude,
                 "exactAddress" to eventWithId.exactAddress,
+                "fcmToken" to eventWithId.fcmToken,
                 "rejectedParticipants" to emptyList<String>(),
                 "pendingCollaboratorInvites" to emptyList<String>()
             )
@@ -817,7 +866,10 @@ class EventRepository @Inject constructor(
      */
     suspend fun updateEvent(eventId: String, updates: Map<String, Any>): Result<Unit> {
         return safeCall("EventRepository", "updateEvent") {
-            eventsCollection.document(eventId).update(updates).await()
+            val rootUpdates = updates.filterKeys { it !in EVENT_PRIVATE_ONLY_FIELDS }
+            if (rootUpdates.isNotEmpty()) {
+                eventsCollection.document(eventId).update(rootUpdates).await()
+            }
             val privateUpdates = updates.filterKeys { it in EVENT_PRIVATE_ACCESS_FIELDS }
             if (privateUpdates.isNotEmpty()) {
                 syncPrivateAccess(eventId, privateUpdates)

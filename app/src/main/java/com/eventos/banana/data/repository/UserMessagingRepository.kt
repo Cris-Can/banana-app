@@ -55,15 +55,10 @@ class UserMessagingRepository @Inject constructor(
     }
 
     suspend fun saveFcmToken(userId: String, token: String) {
-        users.document(userId)
-            .set(
-                mapOf(
-                    "fcmToken" to token
-                ),
-                SetOptions.merge()
-            )
+        // El token FCM vive solo en users/{uid}/private/data.
+        privateDataDocument(userId)
+            .set(mapOf("fcmToken" to token), SetOptions.merge())
             .await()
-        syncUserPrivateData(userId, mapOf("fcmToken" to token))
     }
 
     suspend fun verifyAndSyncFcmToken(userId: String) {

@@ -53,6 +53,12 @@ export const onUserCreated = onDocumentCreated(
         if (Object.keys(initialPrivate).length > 0) {
           transaction.set(privateRef, initialPrivate, { merge: true });
         }
+        // Limpiar invitationCode del doc raíz una vez procesado/espejado (no exponer PII).
+        if (Object.prototype.hasOwnProperty.call(userData, "invitationCode")) {
+          transaction.update(userRef, {
+            invitationCode: admin.firestore.FieldValue.delete(),
+          });
+        }
 
         // 2. Invitation Logic
         if (invitationCode && typeof invitationCode === "string") {

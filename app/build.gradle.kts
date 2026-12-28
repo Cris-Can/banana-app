@@ -28,8 +28,8 @@ android {
         applicationId = "com.eventos.banana"
         minSdk = 26
         targetSdk = 36
-        versionCode = 35
-        versionName = "1.6.9"
+        versionCode = 36
+        versionName = "1.6.10"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         

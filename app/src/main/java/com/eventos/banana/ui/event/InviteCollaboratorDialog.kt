@@ -80,7 +80,7 @@ fun InviteCollaboratorDialog(
                         )
 
                         // Selected user preview + confirm button
-                        if (selectedUser != null) {
+                        selectedUser?.let { user ->
                             Spacer(Modifier.height(12.dp))
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
@@ -90,7 +90,6 @@ fun InviteCollaboratorDialog(
                                     modifier = Modifier.padding(12.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    val user = selectedUser!!
                                     if (user.profilePictureUrl != null) {
                                         AsyncImage(
                                             model = ImageRequest.Builder(context)

@@ -2,6 +2,7 @@ package com.eventos.banana.ui.guide
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.eventos.banana.di.resolveBananaPrefs
 
 /**
  * Gestiona todos los flags de guías de inicio.
@@ -9,8 +10,7 @@ import android.content.SharedPreferences
  */
 class GuidePreferences(context: Context) {
 
-    private val prefs: SharedPreferences =
-        context.getSharedPreferences("banana_prefs", Context.MODE_PRIVATE)
+    private val prefs: SharedPreferences = resolveBananaPrefs(context)
 
     companion object {
         const val KEY_ONBOARDING = "onboarding_seen_v2"

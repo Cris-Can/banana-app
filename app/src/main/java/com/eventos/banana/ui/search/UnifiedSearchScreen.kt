@@ -1,7 +1,6 @@
 package com.eventos.banana.ui.search
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,13 +18,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import coil.compose.AsyncImage
+import com.eventos.banana.di.rememberBananaPrefs
 import com.eventos.banana.domain.model.Event
 import com.eventos.banana.domain.model.EventListUiState
 import com.eventos.banana.domain.model.EventType
@@ -55,8 +54,7 @@ fun UnifiedSearchScreen(
         }
     }
 
-    val sharedPrefs = LocalContext.current
-        .getSharedPreferences("banana_prefs", Context.MODE_PRIVATE)
+    val sharedPrefs = rememberBananaPrefs()
     val hasSeenSearchGuide = remember { mutableStateOf(
         sharedPrefs.getBoolean("search_guide_seen", false)
     ) }

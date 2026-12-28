@@ -106,10 +106,10 @@ fun EventDetailCheckInCard(
                             }
 
                             // Distance Indicator
-                            if (currentDistance != null) {
-                                val isCloseEnough = currentDistance!! <= 100
+                            currentDistance?.let { distance ->
+                                val isCloseEnough = distance <= 100
                                 Text(
-                                    text = "📍 Distancia actual: $currentDistance m",
+                                    text = "📍 Distancia actual: $distance m",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = if (isCloseEnough) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                                     fontWeight = FontWeight.Bold

@@ -347,7 +347,7 @@ fun LoginScreen(
                         label = { Text(stringResource(com.eventos.banana.R.string.auth_nickname_label)) },
                         isError = nicknameError != null,
                         supportingText = {
-                            if (nicknameError != null) Text(nicknameError!!, color = MaterialTheme.colorScheme.error)
+                            nicknameError?.let { error -> Text(error, color = MaterialTheme.colorScheme.error) }
                         },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -391,9 +391,10 @@ fun LoginScreen(
                             }
                         }
                     }
-                    val dateText = if (birthDate != null) {
+                    val birthDateMillis = birthDate
+                    val dateText = if (birthDateMillis != null) {
                         // Fix: Material3 DatePicker returns UTC millis — format in UTC to avoid -1 day bug
-                        val instant = java.time.Instant.ofEpochMilli(birthDate!!)
+                        val instant = java.time.Instant.ofEpochMilli(birthDateMillis)
                         val utcDate = instant.atZone(java.time.ZoneOffset.UTC).toLocalDate()
                         "📅 ${utcDate.dayOfMonth}/${utcDate.monthValue}/${utcDate.year}"
                     } else {
@@ -406,9 +407,9 @@ fun LoginScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     
-                    if (ageError != null) {
+                    ageError?.let { error ->
                         Text(
-                            ageError!!,
+                            error,
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall
                         )

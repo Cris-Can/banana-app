@@ -23,12 +23,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import android.content.Context
 import com.eventos.banana.R
+import com.eventos.banana.di.rememberBananaPrefs
 import com.eventos.banana.ui.components.SkeletonCircle
 import com.eventos.banana.ui.components.SkeletonTextLine
 import kotlinx.coroutines.delay
@@ -43,6 +42,7 @@ fun RankingScreen(
     onUserClick: (String) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val errorMessage = uiState.errorMessage
     var selectedTabIndex by remember { mutableIntStateOf(0) }
     val tabs = listOf(stringResource(R.string.ranking_tab_most_active), stringResource(R.string.ranking_tab_best_rated))
 
@@ -51,8 +51,7 @@ fun RankingScreen(
         viewModel.loadRankings(currentUserId)
     }
 
-    val sharedPrefs = LocalContext.current
-        .getSharedPreferences("banana_prefs", Context.MODE_PRIVATE)
+    val sharedPrefs = rememberBananaPrefs()
     val hasSeenRankingGuide = remember { mutableStateOf(
         sharedPrefs.getBoolean("ranking_guide_seen", false)
     ) }
@@ -117,10 +116,10 @@ fun RankingScreen(
                         }
                     }
                 }
-            } else if (uiState.errorMessage != null) {
+            } else if (errorMessage != null) {
                 Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                     Text(
-                        uiState.errorMessage!!,
+                        errorMessage,
                         color = MaterialTheme.colorScheme.error,
                         textAlign = TextAlign.Center
                     )

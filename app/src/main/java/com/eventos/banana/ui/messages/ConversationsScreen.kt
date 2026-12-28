@@ -18,6 +18,7 @@ import coil.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.eventos.banana.di.rememberBananaPrefs
 import com.eventos.banana.domain.model.Conversation
 import com.eventos.banana.ui.components.RatingBadgeChip
 
@@ -32,8 +33,7 @@ fun ConversationsScreen(
     onDeleteConversation: (String) -> Unit,
     onBack: () -> Unit
 ) {
-    val sharedPrefs = androidx.compose.ui.platform.LocalContext.current
-        .getSharedPreferences("banana_prefs", android.content.Context.MODE_PRIVATE)
+    val sharedPrefs = rememberBananaPrefs()
     val hasSeenChatGuide = remember { mutableStateOf(
         sharedPrefs.getBoolean("chat_guide_seen", false)
     ) }

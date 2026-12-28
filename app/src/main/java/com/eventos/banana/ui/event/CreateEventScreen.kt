@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.eventos.banana.di.rememberBananaPrefs
 import com.eventos.banana.domain.model.CreateEventUiState
 import com.eventos.banana.domain.model.Event
 import com.eventos.banana.domain.model.EventStatus
@@ -63,8 +64,7 @@ fun CreateEventScreen(
     val scope = rememberCoroutineScope()
 
     // 🎯 Guide overlay (first visit only)
-    val sharedPrefs = androidx.compose.ui.platform.LocalContext.current
-        .getSharedPreferences("banana_prefs", android.content.Context.MODE_PRIVATE)
+    val sharedPrefs = rememberBananaPrefs()
     val hasSeenCreateGuide = remember { mutableStateOf(
         sharedPrefs.getBoolean("create_event_guide_seen", false)
     ) }

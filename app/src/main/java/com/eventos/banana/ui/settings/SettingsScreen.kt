@@ -1,6 +1,5 @@
 package com.eventos.banana.ui.settings
 
-import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -10,10 +9,10 @@ import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.eventos.banana.di.rememberBananaPrefs
 import com.eventos.banana.domain.model.UserProfile
 import com.eventos.banana.ui.profile.ProfileUiState
 import kotlinx.coroutines.delay
@@ -49,11 +48,10 @@ fun SettingsScreen(
     locationMessage: String?,
     onClearLocationMessage: () -> Unit
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var isRefreshing by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
-    val prefs = remember { context.getSharedPreferences("banana_prefs", Context.MODE_PRIVATE) }
+    val prefs = rememberBananaPrefs()
 
     LaunchedEffect(locationMessage) {
         if (!locationMessage.isNullOrEmpty()) {

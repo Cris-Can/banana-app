@@ -125,9 +125,9 @@ fun GooglePlacesSearchDialog(
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
 
-                if (errorMessage != null) {
+                errorMessage?.let { error ->
                     Text(
-                        text = errorMessage!!,
+                        text = error,
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(8.dp)

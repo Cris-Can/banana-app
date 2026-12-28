@@ -15,6 +15,7 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import com.eventos.banana.ui.auth.*
+import com.eventos.banana.di.rememberBananaPrefs
 import com.eventos.banana.domain.model.SessionState
 import com.eventos.banana.ui.event.*
 import com.eventos.banana.ui.home.*
@@ -37,10 +38,7 @@ fun AppNavigation(
     val navController = rememberNavController()
     
 
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val sharedPreferences = remember {
-        context.getSharedPreferences("banana_prefs", android.content.Context.MODE_PRIVATE)
-    }
+    val sharedPreferences = rememberBananaPrefs()
     
     // ---------- SESSION VIEW MODEL (HILT) ----------
     val sessionViewModel: SessionViewModel = hiltViewModel()

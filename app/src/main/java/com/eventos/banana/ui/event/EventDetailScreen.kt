@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import com.eventos.banana.ui.components.shimmerEffect
 import com.eventos.banana.ui.components.SuccessOverlay
@@ -38,6 +37,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import coil.compose.AsyncImage
+import com.eventos.banana.di.rememberBananaPrefs
 import com.eventos.banana.domain.model.Event
 import com.eventos.banana.domain.model.EventStatus
 
@@ -85,7 +85,6 @@ fun EventDetailScreen(
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope
 ) {
-    val context = LocalContext.current
     val isCreator = event.creatorId == currentUserId
     val isCollab = event.collaborators.contains(currentUserId)
     val isOrganizer = isCreator || isCollab
@@ -97,7 +96,7 @@ fun EventDetailScreen(
     val canSeeFeed = isCreator || isApproved || event.isPublic
 
     // Guide State
-    val sharedPreferences = remember { context.getSharedPreferences("banana_prefs", android.content.Context.MODE_PRIVATE) }
+    val sharedPreferences = rememberBananaPrefs()
     var showGuide by remember { mutableStateOf(false) }
     var showShareDialog by remember { mutableStateOf(false) }
     var showInviteDialog by remember { mutableStateOf(false) }

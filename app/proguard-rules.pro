@@ -20,17 +20,20 @@
 -keep class com.eventos.banana.data.remote.model.** { *; }
 -keepclassmembers class com.eventos.banana.data.remote.model.** { *; }
 
-# Keep all Kotlin synthetic getter methods for boolean properties (isXxx)
-# These are used by Firestore CustomClassMapper to detect properties
--keepclassmembers class com.eventos.banana.** {
+# Keep Kotlin synthetic getter/setter methods for Firestore CustomClassMapper
+# scoped strictly to model/DTO packages (avoids hurting R8 shrinking elsewhere).
+-keepclassmembers class com.eventos.banana.domain.model.** {
     boolean is*();
     void set*(boolean);
     ** get*();
     void set**(**);
 }
-
-# BuildConfig (Secrets)
--keep class com.eventos.banana.BuildConfig { *; }
+-keepclassmembers class com.eventos.banana.data.remote.model.** {
+    boolean is*();
+    void set*(boolean);
+    ** get*();
+    void set**(**);
+}
 
 # Keep Kotlin serialization (if used)
 -keepattributes *Annotation*

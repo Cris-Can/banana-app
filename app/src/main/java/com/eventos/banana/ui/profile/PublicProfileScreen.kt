@@ -25,6 +25,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import androidx.compose.ui.draw.clip
 import androidx.compose.animation.animateContentSize
+import com.eventos.banana.di.rememberBananaPrefs
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -41,8 +42,7 @@ fun PublicProfileScreen(
     val context = LocalContext.current
 
     // 🎯 Guide overlay (first visit only)
-    val sharedPrefs = androidx.compose.ui.platform.LocalContext.current
-        .getSharedPreferences("banana_prefs", android.content.Context.MODE_PRIVATE)
+    val sharedPrefs = rememberBananaPrefs()
     val hasSeenProfileGuide = remember { mutableStateOf(
         sharedPrefs.getBoolean("profile_guide_seen", false)
     ) }

@@ -95,7 +95,7 @@ android {
         buildConfig = true
     }
     lint {
-        abortOnError = false // CI handles lint reporting, release builds need completion
+        abortOnError = true
         checkReleaseBuilds = true
     }
 }

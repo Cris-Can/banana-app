@@ -22,6 +22,7 @@ import androidx.compose.animation.scaleOut
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import com.eventos.banana.core.logging.AppLogger
+import com.eventos.banana.di.rememberBananaPrefs
 import com.google.maps.android.clustering.Cluster
 import com.google.maps.android.compose.clustering.*
 import com.google.maps.android.compose.Circle
@@ -78,8 +79,7 @@ fun HomeScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val sharedPrefs = androidx.compose.ui.platform.LocalContext.current
-        .getSharedPreferences("banana_prefs", android.content.Context.MODE_PRIVATE)
+    val sharedPrefs = rememberBananaPrefs()
     val hasSeenHomeGuide = remember { mutableStateOf(
         sharedPrefs.getBoolean("home_guide_seen", false)
     ) }
